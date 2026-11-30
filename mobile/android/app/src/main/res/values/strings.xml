@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Marsad</string>
+    <string name="title_activity_main">Marsad</string>
+    <string name="package_name">com.marsad.app</string>
+    <string name="custom_url_scheme">com.marsad.app</string>
+</resources>

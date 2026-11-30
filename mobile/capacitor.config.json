@@ -1,0 +1,7 @@
+{
+  "appId": "com.marsad.app",
+  "appName": "Marsad",
+  "webDir": "../www",
+  "backgroundColor": "#070a10",
+  "android": { "backgroundColor": "#070a10" }
+}

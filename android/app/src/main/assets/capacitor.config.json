@@ -1,0 +1,12 @@
+{
+	"appId": "com.marsad.hq",
+	"appName": "مقر مرصد",
+	"webDir": "www",
+	"android": {
+		"webContentsDebuggingEnabled": false,
+		"allowMixedContent": false
+	},
+	"server": {
+		"androidScheme": "https"
+	}
+}

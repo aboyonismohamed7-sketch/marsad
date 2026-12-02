@@ -5,3 +5,6 @@ android/local.properties
 desktop/node_modules/
 desktop/dist/
 desktop/app/
+node_modules/*
+!node_modules/@capacitor/
+!node_modules/@capacitor-community/

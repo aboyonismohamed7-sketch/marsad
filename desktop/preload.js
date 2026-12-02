@@ -15,5 +15,7 @@ contextBridge.exposeInMainWorld('marsadNative', {
   pickFile: () => ipcRenderer.invoke('mhq:pickFile'),
   tail: (f, bytes) => ipcRenderer.invoke('mhq:tail', f, bytes),
   sources: () => ipcRenderer.invoke('mhq:sources'),
-  installBridge: () => ipcRenderer.invoke('mhq:installBridge')
+  installBridge: () => ipcRenderer.invoke('mhq:installBridge'),
+  checkUpdate: () => ipcRenderer.invoke('mhq:checkUpdate'),
+  onUpdate: (cb) => ipcRenderer.on('mhq:updated', (e, b) => cb(b))
 });

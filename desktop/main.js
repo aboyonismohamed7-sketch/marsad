@@ -130,10 +130,33 @@ function createWindow() {
   win.webContents.on('before-input-event', (ev, input) => { if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); ev.preventDefault(); } });
   win.webContents.setBackgroundThrottling(false);
 }
+// ---- live update: newer HQ page builds come from the owner's GitHub repo, no reinstall needed ----
+const LIVE_RAW = 'https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/hq-android/www/';
+const buildOf = html => { const m = String(html || '').match(/<meta name="hq-build" content="(\d+)">/); return m ? +m[1] : 0; };
+let BUNDLED = 0; try { BUNDLED = buildOf(fs.readFileSync(path.join(__dirname, 'app', 'index.html'), 'utf8').slice(0, 4000)); } catch (e) {}
+function liveBuild() { try { return +fs.readFileSync(path.join(baseDir(), 'live', 'build.txt'), 'utf8') || 0; } catch (e) { return 0; } }
+let updBusy = false;
+async function checkUpdate() {
+  if (updBusy) return { updated: false }; updBusy = true;
+  try {
+    const cur = Math.max(BUNDLED, liveBuild());
+    const v = await fetch(LIVE_RAW + 'version.json?t=' + Date.now()); if (!v.ok) return { updated: false };
+    const j = await v.json(); const b = +j.build || 0; if (b <= cur) return { updated: false, build: cur };
+    const h = await fetch(LIVE_RAW + 'index.html?b=' + b); if (!h.ok) return { updated: false };
+    const html = await h.text(); if (buildOf(html.slice(0, 4000)) !== b || html.length < 100000) return { updated: false };
+    const dir = path.join(baseDir(), 'live'); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.tmp'), html, 'utf8'); fs.renameSync(path.join(dir, 'index.tmp'), path.join(dir, 'index.html'));
+    fs.writeFileSync(path.join(dir, 'build.txt'), String(b));
+    if (WIN && !WIN.isDestroyed()) WIN.webContents.send('mhq:updated', b);
+    return { updated: true, build: b };
+  } catch (e) { return { updated: false }; } finally { updBusy = false; }
+}
+ipcMain.handle('mhq:checkUpdate', () => checkUpdate());
 app.whenReady().then(() => {
-  protocol.handle('app', req => { const p = new URL(req.url).pathname.replace(/^\/+/, '') || 'index.html'; return net.fetch(pathToFileURL(path.join(__dirname, 'app', p.replace(/\.\./g, ''))).toString()); });
+  protocol.handle('app', req => { const p = new URL(req.url).pathname.replace(/^\/+/, '') || 'index.html'; if (p === 'index.html' && liveBuild() > BUNDLED) return net.fetch(pathToFileURL(path.join(baseDir(), 'live', 'index.html')).toString()); return net.fetch(pathToFileURL(path.join(__dirname, 'app', p.replace(/\.\./g, ''))).toString()); });
   createWindow(); makeTray();
   powerSaveBlocker.start('prevent-app-suspension');
+  setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 30 * 60000);
 });
 app.on('before-quit', () => { QUIT = true; });
 app.on('window-all-closed', () => { if (QUIT || !TRAY) app.quit(); });

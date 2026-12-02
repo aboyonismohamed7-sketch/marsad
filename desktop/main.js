@@ -1,4 +1,6 @@
-const { app, BrowserWindow, ipcMain, Menu, protocol, net, shell, Tray, nativeImage, Notification, powerSaveBlocker, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, protocol, net, shell, Tray, nativeImage, Notification, powerSaveBlocker, globalShortcut, desktopCapturer, dialog } = require('electron');
+const { execFile } = require('child_process');
+const PRO = !!require('./package.json').marsadPro; // Marsad HQ Pro: separate app with bot rooms and desktop controls
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -8,12 +10,20 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 let BASE = null;
 function baseDir() {
   if (BASE) return BASE;
-  try { if (process.platform === 'win32' && fs.existsSync('D:\\')) { fs.mkdirSync('D:\\Marsad-HQ\\memory', { recursive: true }); return (BASE = 'D:\\Marsad-HQ'); } } catch (e) {}
-  const p = path.join(app.getPath('documents'), 'Marsad-HQ'); fs.mkdirSync(path.join(p, 'memory'), { recursive: true }); return (BASE = p);
+  const NAME = PRO ? 'Marsad-HQ-Pro' : 'Marsad-HQ';
+  let root = null;
+  try { if (process.platform === 'win32' && fs.existsSync('D:\\')) root = 'D:\\'; } catch (e) {}
+  const dir = root ? path.join(root, NAME) : path.join(app.getPath('documents'), NAME);
+  // first run of Pro: bring the team's memory, data and notebook over from the normal app
+  if (PRO && !fs.existsSync(path.join(dir, 'memory'))) {
+    const old = root ? path.join(root, 'Marsad-HQ') : path.join(app.getPath('documents'), 'Marsad-HQ');
+    try { ['memory', 'data', 'journal'].forEach(k => { if (fs.existsSync(path.join(old, k))) fs.cpSync(path.join(old, k), path.join(dir, k), { recursive: true }); }); } catch (e) {}
+  }
+  fs.mkdirSync(path.join(dir, 'memory'), { recursive: true }); return (BASE = dir);
 }
 const safe = rel => path.join(baseDir(), String(rel).replace(/\.\./g, '').replace(/^[\\/]+/, ''));
 // only these hosts may be reached (live prices, news, AI, sync)
-const ALLOWED = ['data-api.binance.vision', 'api.binance.com', 'www.federalreserve.gov', 'www.ecb.europa.eu', 'news.google.com', 'api.anthropic.com', 'api.github.com', 'gist.githubusercontent.com', 'generativelanguage.googleapis.com'];
+const ALLOWED = ['data-api.binance.vision', 'api.binance.com', 'www.federalreserve.gov', 'www.ecb.europa.eu', 'news.google.com', 'api.anthropic.com', 'api.github.com', 'gist.githubusercontent.com', 'generativelanguage.googleapis.com', 't.me'];
 
 ipcMain.handle('mhq:dir', () => baseDir());
 ipcMain.handle('mhq:save', (e, rel, content) => { const f = safe(rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, content, 'utf8'); return f; });
@@ -22,7 +32,7 @@ ipcMain.handle('mhq:fetch', async (e, url, opts) => {
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' || !ALLOWED.includes(u.hostname)) return { ok: false, status: 403, text: '' };
-    const r = await fetch(url, { method: opts.method || 'GET', headers: Object.assign({ 'User-Agent': 'MarsadHQ/4.3' }, opts.headers || {}), body: opts.body });
+    const r = await fetch(url, { method: opts.method || 'GET', headers: Object.assign({ 'User-Agent': 'Mozilla/5.0 MarsadHQ/4.8' }, opts.headers || {}), body: opts.body });
     return { ok: r.ok, status: r.status, text: await r.text() };
   } catch (err) { return { ok: false, status: 0, text: '' }; }
 });
@@ -30,7 +40,58 @@ ipcMain.handle('mhq:fetch', async (e, url, opts) => {
 // ---- desktop extras: one copy only, keeps working in the tray, never sleeps, notifications, autostart ----
 if (!app.requestSingleInstanceLock()) app.quit();
 let WIN = null, TRAY = null, QUIT = false;
-app.setAppUserModelId('com.marsad.hq');
+app.setAppUserModelId(PRO ? 'com.marsad.hqpro' : 'com.marsad.hq');
+// Pro first run: keep the same password, keys and settings as the normal app
+if (PRO) { try { const ud = app.getPath('userData'), ls = path.join(ud, 'Local Storage'), old = path.join(app.getPath('appData'), 'marsad-hq', 'Local Storage'); if (!fs.existsSync(ls) && fs.existsSync(old)) { fs.mkdirSync(ud, { recursive: true }); fs.cpSync(old, ls, { recursive: true, filter: f => !/LOCK$/.test(f) }); } } catch (e) {} }
+
+// ---- bot rooms (Pro): read-only views of the owner's own bots; nothing here trades or touches the bots ----
+ipcMain.on('mhq:isPro', e => { e.returnValue = PRO; });
+const MQ = () => path.join(app.getPath('appData'), 'MetaQuotes', 'Terminal');
+function mt5DataDirs() { try { return fs.readdirSync(MQ()).map(d => path.join(MQ(), d)).filter(d => fs.existsSync(path.join(d, 'MQL5'))); } catch (e) { return []; } }
+function decodeText(buf) {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) return buf.slice(2).toString('utf16le');
+  let zeros = 0; for (let i = 1; i < Math.min(buf.length, 400); i += 2) if (buf[i] === 0) zeros++;
+  if (zeros > 60) return buf.toString('utf16le');
+  return buf.toString('utf8').replace(/^\ufeff/, '');
+}
+function tailFile(f, bytes) {
+  const st = fs.statSync(f), n = Math.min(st.size, bytes), fd = fs.openSync(f, 'r'), buf = Buffer.alloc(n);
+  try { fs.readSync(fd, buf, 0, n, st.size - n); } finally { fs.closeSync(fd); }
+  let b = buf; if (st.size > n && b.length > 1 && (st.size - n) % 2 === 1) b = b.slice(1);
+  return { text: decodeText(b), mtime: st.mtimeMs, size: st.size };
+}
+ipcMain.handle('mhq:procs', () => new Promise(res => {
+  if (process.platform !== 'win32') return res([]);
+  execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
+    if (err) return res([]);
+    const names = new Set(); String(out).split(/\r?\n/).forEach(l => { const m = l.match(/^"([^"]+)"/); if (m) names.add(m[1]); }); res([...names]);
+  });
+}));
+ipcMain.handle('mhq:mt5', () => {
+  const f = path.join(MQ(), 'Common', 'Files', 'marsad_mt5.json');
+  try { return { text: decodeText(fs.readFileSync(f)), mtime: fs.statSync(f).mtimeMs, dirs: mt5DataDirs().length }; } catch (e) { return { text: null, mtime: 0, dirs: mt5DataDirs().length }; }
+});
+ipcMain.handle('mhq:mt5logs', () => {
+  const out = [];
+  mt5DataDirs().forEach(d => { const ld = path.join(d, 'MQL5', 'Logs'); try { const fl = fs.readdirSync(ld).filter(x => /\.log$/i.test(x)).sort(); if (fl.length) out.push(tailFile(path.join(ld, fl[fl.length - 1]), 96 * 1024).text); } catch (e) {} });
+  return out.join('\n');
+});
+const ALLOWF = () => path.join(baseDir(), 'bots-files.json');
+function allowedFiles() { try { return JSON.parse(fs.readFileSync(ALLOWF(), 'utf8')); } catch (e) { return []; } }
+ipcMain.handle('mhq:pickFile', async () => {
+  const r = await dialog.showOpenDialog(WIN, { title: 'اختار ملف سجل البوت', properties: ['openFile'], filters: [{ name: 'سجلات', extensions: ['log', 'txt', 'csv', 'json'] }, { name: 'كل الملفات', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const f = r.filePaths[0], a = allowedFiles(); if (!a.includes(f)) { a.push(f); fs.writeFileSync(ALLOWF(), JSON.stringify(a)); }
+  return f;
+});
+ipcMain.handle('mhq:tail', (e, f, bytes) => { if (!allowedFiles().includes(f)) return null; try { return tailFile(f, Math.min(+bytes || 32768, 262144)); } catch (err) { return null; } });
+ipcMain.handle('mhq:sources', async () => { try { return (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).map(s => ({ id: s.id, name: s.name })); } catch (e) { return []; } });
+ipcMain.handle('mhq:installBridge', () => {
+  const src = path.join(__dirname, 'bridge', 'MarsadBridge.mq5'), done = [];
+  mt5DataDirs().forEach(d => { try { const dst = path.join(d, 'MQL5', 'Experts', 'Marsad'); fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(src, path.join(dst, 'MarsadBridge.mq5')); done.push(dst); } catch (e) {} });
+  if (!done.length) { const dst = path.join(baseDir(), 'MarsadBridge.mq5'); try { fs.copyFileSync(src, dst); } catch (e) {} shell.showItemInFolder(dst); return { ok: false, copy: dst }; }
+  shell.openPath(done[0]); return { ok: true, dirs: done };
+});
 const exePath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 ipcMain.handle('mhq:openDir', (e, rel) => shell.openPath(rel ? safe(rel) : baseDir()));
 ipcMain.handle('mhq:notify', (e, title, body) => { try { if (Notification.isSupported()) { const n = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200), icon: path.join(__dirname, 'build', 'icon.png') }); n.on('click', () => { if (WIN) { WIN.show(); WIN.focus(); } }); n.show(); } } catch (err) {} return true; });
@@ -39,7 +100,7 @@ ipcMain.handle('mhq:info', () => ({ version: app.getVersion(), dir: baseDir(), a
 function makeTray() {
   try {
     TRAY = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
-    TRAY.setToolTip('مقر مرصد — الموظفين شغّالين');
+    TRAY.setToolTip(PRO ? 'مقر مرصد Pro — الموظفين شغّالين' : 'مقر مرصد — الموظفين شغّالين');
     TRAY.setContextMenu(Menu.buildFromTemplate([
       { label: 'افتح المقر', click: () => { WIN.show(); WIN.focus(); } },
       { label: 'افتح مجلد الذاكرة والبيانات', click: () => shell.openPath(baseDir()) },
@@ -53,7 +114,7 @@ app.on('second-instance', () => { if (WIN) { WIN.show(); if (WIN.isMinimized()) 
 
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1400, height: 880, show: false, backgroundColor: '#05080f', title: 'مقر مرصد', autoHideMenuBar: true,
+    width: 1400, height: 880, show: false, backgroundColor: '#05080f', title: PRO ? 'مقر مرصد Pro' : 'مقر مرصد', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false }
   });

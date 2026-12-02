@@ -58,12 +58,15 @@ jobs:
           mkdir -p app && cp ../www/index.html app/index.html
           npm install --no-audit --no-fund electron@31.7.7 electron-builder@24.13.3 --save-dev
           npx electron-builder --win portable --publish never
+          npx electron-builder --win portable --publish never -c.appId=com.marsad.hqpro -c.productName="Marsad HQ Pro" -c.portable.artifactName=Marsad-HQ-Pro.exe -c.extraMetadata.marsadPro=true -c.extraMetadata.name=marsad-hq-pro -c.extraMetadata.productName="Marsad HQ Pro"
           ls dist
       - name: Publish download link (release)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: hq-win-${{ github.run_number }}
           name: مقر مرصد — برنامج الكمبيوتر ${{ github.run_number }}
-          body: "نزّل Marsad-HQ.exe وشغّله على ويندوز."
-          files: desktop/dist/Marsad-HQ.exe
+          body: "Marsad-HQ.exe = البرنامج العادي · Marsad-HQ-Pro.exe = نسخة الكمبيوتر المتطورة (غرف البوتات وتحكم الكمبيوتر)."
+          files: |
+            desktop/dist/Marsad-HQ.exe
+            desktop/dist/Marsad-HQ-Pro.exe
           target_commitish: hq-android

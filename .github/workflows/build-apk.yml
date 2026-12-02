@@ -2,6 +2,7 @@ name: Build Marsad HQ apps
 on:
   push:
     branches: [hq-android]
+    paths-ignore: ['brief/**', 'www/version.json']
   workflow_dispatch:
 permissions:
   contents: write

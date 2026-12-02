@@ -3,5 +3,6 @@
   "appName": "مقر مرصد",
   "webDir": "www",
   "android": { "webContentsDebuggingEnabled": false, "allowMixedContent": false },
-  "server": { "androidScheme": "https" }
+  "server": { "androidScheme": "https" },
+  "plugins": { "CapacitorHttp": { "enabled": true } }
 }

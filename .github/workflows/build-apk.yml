@@ -10,6 +10,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check live data sources
+        continue-on-error: true
+        run: |
+          check() { code=$(curl -s -o /tmp/r.txt -w "%{http_code}" --max-time 20 -A "MarsadHQ/1.0" "$2"); first=$(grep -o '<title>[^<]*</title>' /tmp/r.txt | sed -n 2p | head -c 120); echo "::notice title=$1::HTTP $code $(head -c 80 /tmp/r.txt | tr -d '\n<>') | $first"; }
+          check binance-gold "https://data-api.binance.vision/api/v3/ticker/price?symbol=PAXGUSDT"
+          check binance-eur "https://data-api.binance.vision/api/v3/ticker/price?symbol=EURUSDT"
+          check fed "https://www.federalreserve.gov/feeds/press_all.xml"
+          check ecb "https://www.ecb.europa.eu/rss/press.html"
+          check fxstreet "https://www.fxstreet.com/rss/news"
+          check gnews "https://news.google.com/rss/search?q=gold+price+OR+XAUUSD&hl=en-US&gl=US&ceid=US:en"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

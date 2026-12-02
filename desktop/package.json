@@ -1,0 +1,16 @@
+{
+  "name": "marsad-hq",
+  "productName": "Marsad HQ",
+  "version": "4.1.0",
+  "description": "مقر مرصد",
+  "main": "main.js",
+  "author": "Marsad",
+  "build": {
+    "appId": "com.marsad.hq",
+    "productName": "Marsad HQ",
+    "files": ["main.js", "preload.js", "app/**"],
+    "directories": { "output": "dist" },
+    "win": { "target": ["portable"], "icon": "build/icon.png" },
+    "portable": { "artifactName": "Marsad-HQ.exe" }
+  }
+}

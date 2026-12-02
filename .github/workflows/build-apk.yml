@@ -1,4 +1,4 @@
-name: Build Marsad HQ APK
+name: Build Marsad HQ apps
 on:
   push:
     branches: [hq-android]
@@ -42,4 +42,28 @@ jobs:
           name: مقر مرصد — تطبيق أندرويد ${{ github.run_number }}
           body: "نزّل الملف marsad-hq.apk على تلفونك وثبّته."
           files: marsad-hq.apk
+          target_commitish: hq-android
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build Windows app
+        working-directory: desktop
+        shell: bash
+        run: |
+          mkdir -p app && cp ../www/index.html app/index.html
+          npm install --no-audit --no-fund electron@31.7.7 electron-builder@24.13.3 --save-dev
+          npx electron-builder --win portable --publish never
+          ls dist
+      - name: Publish download link (release)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: hq-win-${{ github.run_number }}
+          name: مقر مرصد — برنامج الكمبيوتر ${{ github.run_number }}
+          body: "نزّل Marsad-HQ.exe وشغّله على ويندوز."
+          files: desktop/dist/Marsad-HQ.exe
           target_commitish: hq-android

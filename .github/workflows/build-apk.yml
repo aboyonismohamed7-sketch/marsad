@@ -61,6 +61,12 @@ jobs:
           npx electron-builder --win portable --publish never
           npx electron-builder --win portable --publish never -c.appId=com.marsad.hqpro -c.productName="Marsad HQ Pro" -c.portable.artifactName=Marsad-HQ-Pro.exe -c.extraMetadata.marsadPro=true -c.extraMetadata.name=marsad-hq-pro -c.extraMetadata.productName="Marsad HQ Pro"
           ls dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marsad-hq-win
+          path: |
+            desktop/dist/Marsad-HQ.exe
+            desktop/dist/Marsad-HQ-Pro.exe
       - name: Publish download link (release)
         uses: softprops/action-gh-release@v2
         with:
@@ -70,4 +76,22 @@ jobs:
           files: |
             desktop/dist/Marsad-HQ.exe
             desktop/dist/Marsad-HQ-Pro.exe
+          target_commitish: hq-android
+  latest:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Fixed download links (always the newest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: hq-latest
+          name: مقر مرصد — آخر نسخة دايماً
+          body: "روابط ثابتة لآخر نسخة. التطبيقات بتتحدّث لحالها، فما بتحتاج تنزّل من جديد إلا مرة وحدة."
+          files: |
+            dl/marsad-hq-apk/marsad-hq.apk
+            dl/marsad-hq-win/Marsad-HQ.exe
+            dl/marsad-hq-win/Marsad-HQ-Pro.exe
           target_commitish: hq-android

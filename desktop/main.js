@@ -130,6 +130,18 @@ function createWindow() {
   win.on('close', ev => { if (!QUIT && TRAY) { ev.preventDefault(); win.hide(); try { if (Notification.isSupported()) new Notification({ title: 'مقر مرصد', body: 'الموظفين ضلّوا شغّالين بالخلفية — افتحه من الأيقونة جنب الساعة', icon: path.join(__dirname, 'build', 'icon.png') }).show(); } catch (err) {} } });
   win.webContents.on('before-input-event', (ev, input) => { if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); ev.preventDefault(); } });
   win.webContents.setBackgroundThrottling(false);
+  // self-healing: if the office page crashes or freezes, bring it back by itself (memory is saved on disk/GitHub)
+  let lastAlive = Date.now(), hungAt = 0, gotAlive = false;
+  ipcMain.removeAllListeners('mhq:alive'); ipcMain.on('mhq:alive', () => { lastAlive = Date.now(); gotAlive = true; });
+  const revive = why => { try { console.log('revive', why); lastAlive = Date.now(); hungAt = 0; if (!win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (e) {} };
+  win.webContents.on('render-process-gone', (e, d) => setTimeout(() => revive('gone ' + (d && d.reason)), 3000));
+  win.webContents.on('unresponsive', () => { hungAt = Date.now(); });
+  win.webContents.on('responsive', () => { hungAt = 0; });
+  setInterval(() => {
+    if (win.isDestroyed()) return;
+    if (hungAt && Date.now() - hungAt > 60000) { try { win.webContents.forcefullyCrashRenderer(); } catch (e) {} setTimeout(() => revive('hung'), 2000); return; }
+    if (gotAlive && Date.now() - lastAlive > 5 * 60000) revive('silent');
+  }, 30000);
 }
 // ---- live update: newer HQ page builds come from the owner's GitHub repo, no reinstall needed ----
 const LIVE_RAW = 'https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/hq-android/www/';

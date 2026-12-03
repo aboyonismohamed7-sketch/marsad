@@ -8,7 +8,7 @@
 //|  interfere with your own bot. Attach it to any one chart.        |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.00"
+#property version     "1.10"
 #property description "Marsad HQ Pro bridge: read-only status export (does not trade)."
 
 input int InpSeconds   = 2;    // Update every N seconds
@@ -126,6 +126,33 @@ string DealsJson()
    return(j);
   }
 
+
+//--- live quotes of gold and EUR/USD from this broker (read-only), so the office uses real spot prices
+string QuotesJson()
+  {
+   string j = "[";
+   int n = SymbolsTotal(true), k = 0;
+   for(int i = 0; i < n && k < 8; i++)
+     {
+      string s = SymbolName(i, true);
+      string u = s; StringToUpper(u);
+      bool gold = StringFind(u, "XAU") >= 0 || StringFind(u, "GOLD") >= 0;
+      bool eur = StringFind(u, "EURUSD") >= 0;
+      if(!gold && !eur)
+         continue;
+      MqlTick t;
+      if(!SymbolInfoTick(s, t) || t.bid <= 0)
+         continue;
+      int dg = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
+      if(k > 0)
+         j += ",";
+      j += "{\"s\":\"" + JsonEsc(s) + "\",\"k\":\"" + (gold ? "gold" : "eur") + "\",\"b\":" + Num(t.bid, dg) + ",\"a\":" + Num(t.ask, dg) + ",\"t\":" + IntegerToString((long)t.time) + "}";
+      k++;
+     }
+   j += "]";
+   return(j);
+  }
+
 void WriteState(const bool alive)
   {
    string j = "{\"v\":1";
@@ -144,6 +171,7 @@ void WriteState(const bool alive)
    j += ",\"margin_level\":" + Num(AccountInfoDouble(ACCOUNT_MARGIN_LEVEL), 1);
    j += ",\"positions\":" + PositionsJson();
    j += ",\"deals\":" + DealsJson();
+   j += ",\"quotes\":" + QuotesJson();
    j += "}";
 
    int h = FileOpen("marsad_mt5.tmp", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON, 0, CP_UTF8);

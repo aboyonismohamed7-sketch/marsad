@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, Menu, protocol, net, shell, Tray, nativeImage, Notification, powerSaveBlocker, globalShortcut, desktopCapturer, dialog } = require('electron');
+['disable-background-timer-throttling', 'disable-renderer-backgrounding', 'disable-backgrounding-occluded-windows'].forEach(s => app.commandLine.appendSwitch(s)); // keep the office working when its window is hidden
 const { execFile } = require('child_process');
 const PRO = !!require('./package.json').marsadPro; // Marsad HQ Pro: separate app with bot rooms and desktop controls
 const path = require('path');
@@ -116,7 +117,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1400, height: 880, show: false, backgroundColor: '#05080f', title: PRO ? 'مقر مرصد Pro' : 'مقر مرصد', autoHideMenuBar: true,
     icon: path.join(__dirname, 'build', 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false, backgroundThrottling: false }
   });
   Menu.setApplicationMenu(null);
   win.webContents.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) shell.openExternal(url); return { action: 'deny' }; });

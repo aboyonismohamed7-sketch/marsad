@@ -23,7 +23,7 @@ function baseDir() {
 }
 const safe = rel => path.join(baseDir(), String(rel).replace(/\.\./g, '').replace(/^[\\/]+/, ''));
 // only these hosts may be reached (live prices, news, AI, sync)
-const ALLOWED = ['data-api.binance.vision', 'api.binance.com', 'www.federalreserve.gov', 'www.ecb.europa.eu', 'news.google.com', 'api.anthropic.com', 'api.github.com', 'gist.githubusercontent.com', 'generativelanguage.googleapis.com', 't.me', 'raw.githubusercontent.com'];
+const ALLOWED = ['data-api.binance.vision', 'api.binance.com', 'www.federalreserve.gov', 'www.ecb.europa.eu', 'news.google.com', 'api.anthropic.com', 'api.github.com', 'gist.githubusercontent.com', 'generativelanguage.googleapis.com', 't.me', 'raw.githubusercontent.com', 'api.telegram.org'];
 
 ipcMain.handle('mhq:dir', () => baseDir());
 ipcMain.handle('mhq:save', (e, rel, content) => { const f = safe(rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, content, 'utf8'); return f; });

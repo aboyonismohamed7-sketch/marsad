@@ -8,7 +8,7 @@
 //|  interfere with your own bot. Attach it to any one chart.        |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.10"
+#property version     "1.20"
 #property description "Marsad HQ Pro bridge: read-only status export (does not trade)."
 
 input int InpSeconds   = 2;    // Update every N seconds
@@ -132,13 +132,15 @@ string QuotesJson()
   {
    string j = "[";
    int n = SymbolsTotal(true), k = 0;
-   for(int i = 0; i < n && k < 8; i++)
+   for(int i = 0; i < n && k < 12; i++)
      {
       string s = SymbolName(i, true);
       string u = s; StringToUpper(u);
       bool gold = StringFind(u, "XAU") >= 0 || StringFind(u, "GOLD") >= 0;
       bool eur = StringFind(u, "EURUSD") >= 0;
-      if(!gold && !eur)
+      bool usd = StringFind(u, "USDX") >= 0 || StringFind(u, "DXY") >= 0 || StringFind(u, "USDIDX") >= 0 || StringFind(u, "DOLLAR") >= 0;
+      bool y10 = StringFind(u, "US10") >= 0 || StringFind(u, "UST10") >= 0 || StringFind(u, "TNOTE") >= 0 || StringFind(u, "10YNOTE") >= 0;
+      if(!gold && !eur && !usd && !y10)
          continue;
       MqlTick t;
       if(!SymbolInfoTick(s, t) || t.bid <= 0)
@@ -146,7 +148,7 @@ string QuotesJson()
       int dg = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
       if(k > 0)
          j += ",";
-      j += "{\"s\":\"" + JsonEsc(s) + "\",\"k\":\"" + (gold ? "gold" : "eur") + "\",\"b\":" + Num(t.bid, dg) + ",\"a\":" + Num(t.ask, dg) + ",\"t\":" + IntegerToString((long)t.time) + "}";
+      j += "{\"s\":\"" + JsonEsc(s) + "\",\"k\":\"" + (usd ? "usd" : y10 ? "y10" : gold ? "gold" : "eur") + "\",\"b\":" + Num(t.bid, dg) + ",\"a\":" + Num(t.ask, dg) + ",\"t\":" + IntegerToString((long)t.time) + "}";
       k++;
      }
    j += "]";

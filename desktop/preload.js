@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('marsadNative', {
   tail: (f, bytes) => ipcRenderer.invoke('mhq:tail', f, bytes),
   sources: () => ipcRenderer.invoke('mhq:sources'),
   installBridge: () => ipcRenderer.invoke('mhq:installBridge'),
+  order: (o) => ipcRenderer.invoke('mhq:order', o),
+  traderCtl: (on) => ipcRenderer.invoke('mhq:traderCtl', on),
+  trader: () => ipcRenderer.invoke('mhq:trader'),
   checkUpdate: () => ipcRenderer.invoke('mhq:checkUpdate'),
   onUpdate: (cb) => ipcRenderer.on('mhq:updated', (e, b) => cb(b))
 });

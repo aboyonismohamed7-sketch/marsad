@@ -45,7 +45,7 @@ app.setAppUserModelId(PRO ? 'com.marsad.hqpro' : 'com.marsad.hq');
 // Pro first run: keep the same password, keys and settings as the normal app
 if (PRO) { try { const ud = app.getPath('userData'), ls = path.join(ud, 'Local Storage'), old = path.join(app.getPath('appData'), 'marsad-hq', 'Local Storage'); if (!fs.existsSync(ls) && fs.existsSync(old)) { fs.mkdirSync(ud, { recursive: true }); fs.cpSync(old, ls, { recursive: true, filter: f => !/LOCK$/.test(f) }); } } catch (e) {} }
 
-// ---- bot rooms (Pro): read-only views of the owner's own bots; nothing here trades or touches the bots ----
+// ---- bot rooms (Pro): read-only views of the owner's own bots; nothing here touches the bots (the execution employee below trades only its own magic number) ----
 ipcMain.on('mhq:isPro', e => { e.returnValue = PRO; });
 const MQ = () => path.join(app.getPath('appData'), 'MetaQuotes', 'Terminal');
 function mt5DataDirs() { try { return fs.readdirSync(MQ()).map(d => path.join(MQ(), d)).filter(d => fs.existsSync(path.join(d, 'MQL5'))); } catch (e) { return []; } }
@@ -72,6 +72,20 @@ ipcMain.handle('mhq:mt5', () => {
   const f = path.join(MQ(), 'Common', 'Files', 'marsad_mt5.json');
   try { return { text: decodeText(fs.readFileSync(f)), mtime: fs.statSync(f).mtimeMs, dirs: mt5DataDirs().length }; } catch (e) { return { text: null, mtime: 0, dirs: mt5DataDirs().length }; }
 });
+// ---- execution employee (Pro): the office hands its strong signals to MarsadTrader in MT5 (demo by default) ----
+const CF = n => path.join(MQ(), 'Common', 'Files', n);
+ipcMain.handle('mhq:order', (e, o) => {
+  try {
+    if (!o || !/^[a-z0-9]{3,40}$/i.test(String(o.id)) || !/^(gold|eur)$/.test(o.mk) || !/^(BUY|SELL)$/.test(o.side)) return false;
+    const sl = +o.sl, tp = +o.tp, dur = Math.max(0, Math.round(+o.dur || 0)); if (!(sl > 0) || !(tp > 0) || dur > 100000) return false;
+    fs.mkdirSync(path.dirname(CF('x')), { recursive: true });
+    let lines = []; try { lines = fs.readFileSync(CF('marsad_orders.txt'), 'utf8').split(/\r?\n/).filter(Boolean); } catch (err) {}
+    lines.push([o.id, o.mk, o.side, sl, tp, dur, Math.floor(Date.now() / 1000)].join(';')); lines = lines.slice(-30);
+    fs.writeFileSync(CF('marsad_orders.txt'), lines.join('\n') + '\n'); return true;
+  } catch (err) { return false; }
+});
+ipcMain.handle('mhq:traderCtl', (e, on) => { try { fs.mkdirSync(path.dirname(CF('x')), { recursive: true }); fs.writeFileSync(CF('marsad_trader_ctl.txt'), on ? 'on' : 'off'); return true; } catch (err) { return false; } });
+ipcMain.handle('mhq:trader', () => { try { return { text: decodeText(fs.readFileSync(CF('marsad_trader.json'))), mtime: fs.statSync(CF('marsad_trader.json')).mtimeMs }; } catch (err) { return { text: null, mtime: 0 }; } });
 ipcMain.handle('mhq:mt5logs', () => {
   const out = [];
   mt5DataDirs().forEach(d => { const ld = path.join(d, 'MQL5', 'Logs'); try { const fl = fs.readdirSync(ld).filter(x => /\.log$/i.test(x)).sort(); if (fl.length) out.push(tailFile(path.join(ld, fl[fl.length - 1]), 96 * 1024).text); } catch (e) {} });
@@ -88,9 +102,9 @@ ipcMain.handle('mhq:pickFile', async () => {
 ipcMain.handle('mhq:tail', (e, f, bytes) => { if (!allowedFiles().includes(f)) return null; try { return tailFile(f, Math.min(+bytes || 32768, 262144)); } catch (err) { return null; } });
 ipcMain.handle('mhq:sources', async () => { try { return (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).map(s => ({ id: s.id, name: s.name })); } catch (e) { return []; } });
 ipcMain.handle('mhq:installBridge', () => {
-  const src = path.join(__dirname, 'bridge', 'MarsadBridge.mq5'), done = [];
-  mt5DataDirs().forEach(d => { try { const dst = path.join(d, 'MQL5', 'Experts', 'Marsad'); fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(src, path.join(dst, 'MarsadBridge.mq5')); done.push(dst); } catch (e) {} });
-  if (!done.length) { const dst = path.join(baseDir(), 'MarsadBridge.mq5'); try { fs.copyFileSync(src, dst); } catch (e) {} shell.showItemInFolder(dst); return { ok: false, copy: dst }; }
+  const src = path.join(__dirname, 'bridge', 'MarsadBridge.mq5'), src2 = path.join(__dirname, 'bridge', 'MarsadTrader.mq5'), done = [];
+  mt5DataDirs().forEach(d => { try { const dst = path.join(d, 'MQL5', 'Experts', 'Marsad'); fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(src, path.join(dst, 'MarsadBridge.mq5')); try { fs.copyFileSync(src2, path.join(dst, 'MarsadTrader.mq5')); } catch (e2) {} done.push(dst); } catch (e) {} });
+  if (!done.length) { const dst = path.join(baseDir(), 'MarsadBridge.mq5'); try { fs.copyFileSync(src, dst); fs.copyFileSync(src2, path.join(baseDir(), 'MarsadTrader.mq5')); } catch (e) {} shell.showItemInFolder(dst); return { ok: false, copy: dst }; }
   shell.openPath(done[0]); return { ok: true, dirs: done };
 });
 const exePath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;

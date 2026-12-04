@@ -13,7 +13,7 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.00"
+#property version     "1.10"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -160,7 +160,34 @@ bool DayBlocked()
      }
    if(g_dayStart <= 0)
       return(false);
-   return(AccountInfoDouble(ACCOUNT_EQUITY) <= g_dayStart * (1.0 - InpDailyLoss / 100.0));
+   // only Marsad's own trades count: the user's other bots on the same account must not stop (or hide losses from) Sami
+   return(OwnDayPnl() <= -g_dayStart * InpDailyLoss / 100.0);
+  }
+
+double OwnDayPnl()
+  {
+   MqlDateTime d;
+   TimeToStruct(TimeCurrent(), d);
+   d.hour = 0; d.min = 0; d.sec = 0;
+   double p = 0;
+   if(HistorySelect(StructToTime(d), TimeCurrent() + 60))
+     {
+      int total = HistoryDealsTotal();
+      for(int k = 0; k < total; k++)
+        {
+         ulong t = HistoryDealGetTicket(k);
+         if(t == 0 || HistoryDealGetInteger(t, DEAL_MAGIC) != InpMagic || HistoryDealGetInteger(t, DEAL_ENTRY) != DEAL_ENTRY_OUT)
+            continue;
+         p += HistoryDealGetDouble(t, DEAL_PROFIT) + HistoryDealGetDouble(t, DEAL_SWAP) + HistoryDealGetDouble(t, DEAL_COMMISSION);
+        }
+     }
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong t = PositionGetTicket(i);
+      if(t != 0 && PositionGetInteger(POSITION_MAGIC) == InpMagic)
+         p += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+     }
+   return(p);
   }
 
 double LotsFor(const string sym, const double slDist)
@@ -364,7 +391,7 @@ void WriteState(const bool alive, const bool on)
    j += ",\"gold\":\"" + JsonEsc(g_gold) + "\",\"eur\":\"" + JsonEsc(g_eur) + "\"";
    j += ",\"open\":" + IntegerToString(OpenCount());
    j += ",\"risk\":" + DoubleToString(InpRiskPct, 2) + ",\"maxOpen\":" + IntegerToString(InpMaxOpen) + ",\"dayLoss\":" + DoubleToString(InpDailyLoss, 2);
-   j += ",\"dayPnl\":" + DoubleToString(dayPnl, 2) + ",\"blocked\":" + (DayBlocked() ? "true" : "false");
+   j += ",\"dayPnl\":" + DoubleToString(dayPnl, 2) + ",\"myDay\":" + DoubleToString(OwnDayPnl(), 2) + ",\"blocked\":" + (DayBlocked() ? "true" : "false");
    j += ",\"currency\":\"" + JsonEsc(AccountInfoString(ACCOUNT_CURRENCY)) + "\"";
    j += ",\"msg\":\"" + JsonEsc(g_msg) + "\",\"log\":[";
    for(int i = 0; i < ArraySize(g_log); i++)

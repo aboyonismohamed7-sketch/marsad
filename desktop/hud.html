@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>لوحة مرصد</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',Tahoma,sans-serif;color:#e2e8f0;user-select:none}
+.w{height:100%;background:rgba(8,13,24,.94);border:1px solid #1e2b45;border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.top{-webkit-app-region:drag;display:flex;align-items:center;gap:8px;padding:8px 10px;background:#0c1527;border-bottom:1px solid #1e2b45}
+.top b{font-size:13px;flex:1}.x{-webkit-app-region:no-drag;cursor:pointer;color:#94a3b8;font-size:15px;padding:0 4px}
+.px{display:flex;gap:6px;padding:8px 10px}.px div{flex:1;background:#0f1a30;border-radius:9px;padding:6px 8px}.px small{color:#94a3b8;font-size:10px;display:block}.px span{font-size:15px;font-weight:700;direction:ltr;display:block;text-align:right}
+.sec{padding:4px 10px 6px}.h{font-size:11px;color:#7dd3fc;margin:4px 0}
+.sig{display:flex;justify-content:space-between;font-size:12px;padding:4px 6px;border-radius:7px;background:#0f1a30;margin-bottom:4px}
+.b{color:#22c55e}.s{color:#f87171}.mut{color:#64748b;font-size:11px}
+.sam{font-size:11.5px;line-height:1.6;background:#0f1a30;border-radius:9px;padding:6px 8px}
+.btns{display:flex;gap:6px;padding:8px 10px;margin-top:auto}.btns button{flex:1;border:0;border-radius:9px;padding:7px;font-size:12px;cursor:pointer;background:#1e293b;color:#e2e8f0;font-family:inherit}
+.btns button.p{background:#0ea5e9;color:#04111f;font-weight:700}
+</style></head><body><div class="w">
+<div class="top"><b>📊 لوحة مرصد</b><span class="mut" id="clk"></span><span class="x" id="x" title="سكّر (Ctrl+Shift+M)">✕</span></div>
+<div class="px"><div><small>ذهب XAU/USD</small><span id="g">—</span></div><div><small>يورو EUR/USD</small><span id="e">—</span></div></div>
+<div class="sec"><div class="h">📈 اليوم</div><div class="mut" id="st">—</div></div>
+<div class="sec"><div class="h">📲 الإشارات المفتوحة</div><div id="sg"><div class="mut">ما في</div></div></div>
+<div class="sec"><div class="h">🤵 سامي — موظف التنفيذ</div><div class="sam" id="sm">—</div></div>
+<div class="btns"><button id="trd">⏸️ وقّف سامي</button><button class="p" id="open">افتح المقر</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+$('x').onclick = () => hud.act('close'); $('open').onclick = () => hud.act('open'); $('trd').onclick = () => hud.act('trd');
+hud.onState(s => {
+  $('g').textContent = s.gold || '—'; $('e').textContent = s.eur || '—'; $('clk').textContent = s.clock || '';
+  $('st').textContent = s.today || '—';
+  $('sg').innerHTML = (s.sigs || []).length ? s.sigs.map(x => '<div class="sig"><span class="' + (x.buy ? 'b' : 's') + '">' + (x.buy ? '🟢 شراء ' : '🔴 بيع ') + esc(x.sym) + '</span><span class="mut">' + esc(x.info) + '</span></div>').join('') : '<div class="mut">ما في إشارات مفتوحة</div>';
+  $('sm').textContent = s.sami || 'بيشتغل لما MarsadTrader يكون على شارت';
+  $('trd').textContent = s.trdOn ? '⏸️ وقّف سامي' : '▶️ شغّل سامي';
+});
+</script></body></html>

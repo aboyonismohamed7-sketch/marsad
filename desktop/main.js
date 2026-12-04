@@ -112,6 +112,29 @@ ipcMain.handle('mhq:openDir', (e, rel) => shell.openPath(rel ? safe(rel) : baseD
 ipcMain.handle('mhq:notify', (e, title, body) => { try { if (Notification.isSupported()) { const n = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200), icon: path.join(__dirname, 'build', 'icon.png') }); n.on('click', () => { if (WIN) { WIN.show(); WIN.focus(); } }); n.show(); } } catch (err) {} return true; });
 ipcMain.handle('mhq:autostart', (e, on) => { if (typeof on === 'boolean') app.setLoginItemSettings({ openAtLogin: on, path: exePath(), args: ['--hidden'] }); return app.getLoginItemSettings({ path: exePath(), args: ['--hidden'] }).openAtLogin; });
 ipcMain.handle('mhq:info', () => ({ version: app.getVersion(), dir: baseDir(), autostart: app.getLoginItemSettings({ path: exePath(), args: ['--hidden'] }).openAtLogin, tray: true }));
+// ---- mini trading panel (always on top) + desktop hotkeys ----
+let HUD = null, HUDSTATE = null;
+function toggleHud(force) {
+  if (HUD && !HUD.isDestroyed()) { if (force === true) { HUD.show(); return; } HUD.close(); HUD = null; return; }
+  HUD = new BrowserWindow({ width: 330, height: 470, frame: false, transparent: true, resizable: true, alwaysOnTop: true, skipTaskbar: true, title: 'لوحة مرصد',
+    webPreferences: { preload: path.join(__dirname, 'hud-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false } });
+  HUD.setAlwaysOnTop(true, 'floating'); HUD.loadFile(path.join(__dirname, 'hud.html'));
+  HUD.webContents.on('will-navigate', ev => ev.preventDefault()); HUD.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  HUD.webContents.on('did-finish-load', () => { if (HUDSTATE) HUD.webContents.send('hud:state', HUDSTATE); });
+  HUD.on('closed', () => { HUD = null; });
+}
+ipcMain.on('mhq:hud', (e, st) => { HUDSTATE = st; if (HUD && !HUD.isDestroyed()) HUD.webContents.send('hud:state', st); try { if (TRAY && st && st.tip) TRAY.setToolTip(String(st.tip).slice(0, 120)); } catch (err) {} });
+ipcMain.on('hud:act', (e, a) => {
+  if (a === 'close') { if (HUD) HUD.close(); }
+  else if (a === 'open') { if (WIN) { WIN.show(); if (WIN.isMinimized()) WIN.restore(); WIN.focus(); } }
+  else if (a === 'trd') { if (WIN && !WIN.isDestroyed()) WIN.webContents.send('mhq:act', 'trd'); }
+});
+// panic button: stop the execution employee at once, even if the office page is busy
+function panicStop() {
+  try { fs.mkdirSync(path.join(MQ(), 'Common', 'Files'), { recursive: true }); fs.writeFileSync(path.join(MQ(), 'Common', 'Files', 'marsad_trader_ctl.txt'), 'off'); } catch (e) {}
+  if (WIN && !WIN.isDestroyed()) WIN.webContents.send('mhq:act', 'trdoff');
+  try { if (Notification.isSupported()) new Notification({ title: 'مقر مرصد', body: '⏸️ وقّفت سامي (موظف التنفيذ) — ما رح يفتح صفقات جديدة', icon: path.join(__dirname, 'build', 'icon.png') }).show(); } catch (e) {}
+}
 function makeTray() {
   try {
     TRAY = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 }));
@@ -119,6 +142,8 @@ function makeTray() {
     TRAY.setContextMenu(Menu.buildFromTemplate([
       { label: 'افتح المقر', click: () => { WIN.show(); WIN.focus(); } },
       { label: 'افتح مجلد الذاكرة والبيانات', click: () => shell.openPath(baseDir()) },
+      { label: '📊 لوحة التداول الصغيرة (Ctrl+Shift+M)', click: () => toggleHud() },
+      { label: '⏸️ وقّف سامي فوراً (Ctrl+Shift+X)', click: () => panicStop() },
       { type: 'separator' },
       { label: 'إغلاق نهائي (الموظفين بيوقفوا)', click: () => { QUIT = true; app.quit(); } }
     ]));
@@ -182,8 +207,10 @@ ipcMain.handle('mhq:checkUpdate', () => checkUpdate());
 app.whenReady().then(() => {
   protocol.handle('app', req => { const p = new URL(req.url).pathname.replace(/^\/+/, '') || 'index.html'; if (p === 'index.html' && liveBuild() > BUNDLED) return net.fetch(pathToFileURL(path.join(baseDir(), 'live', 'index.html')).toString()); return net.fetch(pathToFileURL(path.join(__dirname, 'app', p.replace(/\.\./g, ''))).toString()); });
   createWindow(); makeTray();
+  try { globalShortcut.register('CommandOrControl+Shift+M', () => toggleHud()); globalShortcut.register('CommandOrControl+Shift+X', () => panicStop()); globalShortcut.register('CommandOrControl+Shift+O', () => { if (WIN) { WIN.show(); if (WIN.isMinimized()) WIN.restore(); WIN.focus(); } }); } catch (e) {}
   powerSaveBlocker.start('prevent-app-suspension');
   setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 30 * 60000);
 });
 app.on('before-quit', () => { QUIT = true; });
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} });
 app.on('window-all-closed', () => { if (QUIT || !TRAY) app.quit(); });

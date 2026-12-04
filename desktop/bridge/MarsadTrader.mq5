@@ -1,4 +1,4 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                                MarsadTrader.mq5  |
 //|  "Execution employee" for Marsad HQ Pro.                         |
 //|  It opens trades ONLY for the strong signals the office sends    |

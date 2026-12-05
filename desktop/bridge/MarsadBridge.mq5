@@ -8,10 +8,11 @@
 //|  interfere with your own bot. Attach it to any one chart.        |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.20"
+#property version     "1.30"
 #property description "Marsad HQ Pro bridge: read-only status export (does not trade)."
 
-input int InpSeconds   = 2;    // Update every N seconds
+input int InpSeconds   = 2;    // (old setting, kept for compatibility)
+input int InpMillis    = 300;  // Update every N milliseconds (live screens)
 input int InpDealsDays = 7;    // History window (days)
 input int InpMaxDeals  = 40;   // Recent deals to export
 
@@ -172,7 +173,14 @@ void WriteState(const bool alive)
    j += ",\"profit\":" + Num(AccountInfoDouble(ACCOUNT_PROFIT), 2);
    j += ",\"margin_level\":" + Num(AccountInfoDouble(ACCOUNT_MARGIN_LEVEL), 1);
    j += ",\"positions\":" + PositionsJson();
-   j += ",\"deals\":" + DealsJson();
+   static string dj = "[]";
+   static ulong djAt = 0;
+   if(GetTickCount64() - djAt > 3000 || djAt == 0) // history is slow to read: refresh it every 3 s, prices every write
+     {
+      dj = DealsJson();
+      djAt = GetTickCount64();
+     }
+   j += ",\"deals\":" + dj;
    j += ",\"quotes\":" + QuotesJson();
    j += "}";
 
@@ -186,10 +194,10 @@ void WriteState(const bool alive)
 
 int OnInit()
   {
-   int sec = InpSeconds;
-   if(sec < 1)
-      sec = 1;
-   EventSetTimer(sec);
+   int ms = InpMillis;
+   if(ms < 200)
+      ms = 200;
+   EventSetMillisecondTimer(ms);
    WriteState(true);
    return(INIT_SUCCEEDED);
   }
@@ -207,5 +215,12 @@ void OnTimer()
 
 void OnTick()
   {
+   static ulong last = 0;
+   ulong now = GetTickCount64();
+   if(now - last >= 150) // a new price is written right away (at most ~6 times a second)
+     {
+      last = now;
+      WriteState(true);
+     }
   }
 //+------------------------------------------------------------------+

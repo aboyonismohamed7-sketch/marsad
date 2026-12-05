@@ -84,6 +84,7 @@ ipcMain.handle('mhq:order', (e, o) => {
     fs.writeFileSync(CF('marsad_orders.txt'), lines.join('\n') + '\n'); return true;
   } catch (err) { return false; }
 });
+ipcMain.handle('mhq:traderFlat', () => { try { fs.mkdirSync(path.dirname(CF('x')), { recursive: true }); fs.writeFileSync(CF('marsad_trader_flat.txt'), String(Math.floor(Date.now() / 1000))); return true; } catch (err) { return false; } });
 ipcMain.handle('mhq:traderCtl', (e, on) => { try { fs.mkdirSync(path.dirname(CF('x')), { recursive: true }); fs.writeFileSync(CF('marsad_trader_ctl.txt'), on ? 'on' : 'off'); return true; } catch (err) { return false; } });
 ipcMain.handle('mhq:trader', () => { try { return { text: decodeText(fs.readFileSync(CF('marsad_trader.json'))), mtime: fs.statSync(CF('marsad_trader.json')).mtimeMs }; } catch (err) { return { text: null, mtime: 0 }; } });
 ipcMain.handle('mhq:mt5logs', () => {

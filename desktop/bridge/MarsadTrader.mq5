@@ -13,7 +13,7 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.40"
+#property version     "1.50"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -32,6 +32,7 @@ CTrade  trade;
 string  g_done[];
 string  g_log[];
 string  g_msg = "starting";
+string  g_flatId = "";
 string  g_gold = "", g_eur = "";
 double  g_dayStart = 0;
 int     g_day = -1;
@@ -536,8 +537,33 @@ void WriteState(const bool alive, const bool on)
    FileMove("marsad_trader.tmp", FILE_COMMON, "marsad_trader.json", FILE_COMMON | FILE_REWRITE);
   }
 
+// news shield: the office asks to close Marsad's own trades a few minutes before a big release
+void CheckFlat()
+  {
+   string c = ReadFile("marsad_trader_flat.txt");
+   StringTrimLeft(c);
+   StringTrimRight(c);
+   if(c == "" || c == g_flatId)
+      return;
+   g_flatId = c;
+   long ts = StringToInteger(c);
+   if(ts <= 0 || MathAbs((double)((long)TimeGMT() - ts)) > 600)
+      return; // stale request
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || PositionGetInteger(POSITION_MAGIC) != InpMagic)
+         continue;
+      string cm = PositionGetString(POSITION_COMMENT);
+      int us = StringFind(cm, "_");
+      if(trade.PositionClose(tk))
+         Log((us > 0 ? StringSubstr(cm, us + 1) : IntegerToString((long)tk)) + "|smart|درع الأخبار — سكّرت قبل الخبر القوي");
+     }
+  }
+
 void Step()
   {
+   CheckFlat();
    bool on = SwitchedOn();
    if(!AccountAllowed())
       g_msg = "حساب حقيقي — موقف (مسموح بس ديمو)";
@@ -575,6 +601,9 @@ void Step()
 int OnInit()
   {
    FindSymbols();
+   g_flatId = ReadFile("marsad_trader_flat.txt"); // an old request is not repeated after a restart
+   StringTrimLeft(g_flatId);
+   StringTrimRight(g_flatId);
    MqlDateTime d;
    TimeToStruct(TimeCurrent(), d);
    g_day = d.day_of_year;

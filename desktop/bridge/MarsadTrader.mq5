@@ -13,7 +13,7 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.20"
+#property version     "1.30"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -25,6 +25,7 @@ input double InpDailyLoss   = 3.0;    // Stop for the day after losing this % of
 input int    InpMaxAgeSec   = 120;    // Ignore signals older than this (seconds)
 input long   InpMagic       = 770077; // Magic number of Marsad trades
 input bool   InpManageStops = true;   // Move stop to entry at 50% and lock profit at 80%
+input bool   InpSmartExit   = true;   // Close a winning trade early when the candles turn against it
 
 CTrade  trade;
 string  g_done[];
@@ -334,6 +335,15 @@ void Manage()
       if(full <= 0)
          continue;
       double prog = (buy ? cur - op : op - cur) / full;
+      if(InpSmartExit)
+        {
+         string why = SmartExitWhy(tk, sym, buy, prog);
+         if(why != "" && trade.PositionClose(tk))
+           {
+            Log(StringSubstr(cm, us + 1) + "|smart|سكّرت على ربح قبل ما يرجع — " + why);
+            continue;
+           }
+        }
       double want = 0;
       if(prog >= 0.8)
          want = buy ? op + full * 0.4 : op - full * 0.4;
@@ -347,6 +357,94 @@ void Manage()
       if(better && trade.PositionModify(tk, want, tp))
          Log(StringSubstr(cm, us + 1) + "|protect|" + (prog >= 0.8 ? "ثبّتت جزء من الربح" : "نقلت الوقف للدخول"));
      }
+  }
+
+//--- smart exit: read the last closed candles like a trader and take the profit before it turns
+ulong  g_pkT[20];
+double g_pkV[20];
+double PeakProg(const ulong tk, const double prog)
+  {
+   int slot = -1, idx = -1;
+   for(int i = 0; i < 20; i++)
+     {
+      if(g_pkT[i] == tk)
+        {
+         idx = i;
+         break;
+        }
+     }
+   if(idx < 0)
+     {
+      for(int i = 0; i < 20 && slot < 0; i++)
+         if(g_pkT[i] == 0 || !PositionSelectByTicket(g_pkT[i]))
+            slot = i;
+      if(slot < 0)
+         slot = 0;
+      g_pkT[slot] = tk;
+      g_pkV[slot] = prog;
+      idx = slot;
+     }
+   if(prog > g_pkV[idx])
+      g_pkV[idx] = prog;
+   PositionSelectByTicket(tk);
+   return(g_pkV[idx]);
+  }
+
+double RsiOf(const double &c[], const int from, const int n)
+  {
+   // c[] is a series array (0 = newest); RSI of the candles from 'from' back n bars
+   double up = 0, dn = 0;
+   for(int i = from; i < from + n; i++)
+     {
+      double d = c[i] - c[i + 1];
+      if(d > 0)
+         up += d;
+      else
+         dn -= d;
+     }
+   if(up + dn <= 0)
+      return(50);
+   return(100.0 * up / (up + dn));
+  }
+
+string SmartExitWhy(const ulong tk, const string sym, const bool buy, const double prog)
+  {
+   double peak = PeakProg(tk, prog);
+   if(prog < 0.4)
+      return("");
+   // 1) it gave back a big part of the best profit it reached
+   if(peak >= 0.6 && prog <= peak * 0.6)
+      return("رجع " + IntegerToString((int)MathRound((1.0 - prog / peak) * 100)) + "% من أعلى ربح");
+   MqlRates r[];
+   ArraySetAsSeries(r, true);
+   if(CopyRates(sym, PERIOD_M5, 0, 20, r) < 20)
+      return("");
+   // r[1] = last closed 5m candle, r[2] = the one before
+   double body1 = MathAbs(r[1].close - r[1].open), rng1 = r[1].high - r[1].low;
+   bool against1 = buy ? r[1].close < r[1].open : r[1].close > r[1].open;
+   bool with2 = buy ? r[2].close > r[2].open : r[2].close < r[2].open;
+   // 2) engulfing candle against the trade
+   if(against1 && with2 && body1 > MathAbs(r[2].close - r[2].open) * 1.1 && rng1 > 0)
+      return("شمعة ابتلاعية عكس الصفقة على 5 دقايق");
+   // 3) long rejection wick at the top (buy) / bottom (sell)
+   if(rng1 > 0)
+     {
+      double wick = buy ? r[1].high - MathMax(r[1].open, r[1].close) : MathMin(r[1].open, r[1].close) - r[1].low;
+      if(prog >= 0.55 && wick >= rng1 * 0.6)
+         return("ذيل رفض طويل — السعر ما قدر يكمّل");
+     }
+   // 4) momentum fading after being stretched
+   double c[];
+   ArraySetAsSeries(c, true);
+   if(CopyClose(sym, PERIOD_M5, 0, 20, c) >= 18)
+     {
+      double now = RsiOf(c, 1, 14), before = RsiOf(c, 2, 14);
+      if(buy && before >= 70 && now < 65 && prog >= 0.5)
+         return("الزخم بلّش يضعف (RSI نزل من فوق 70)");
+      if(!buy && before <= 30 && now > 35 && prog >= 0.5)
+         return("الزخم بلّش يضعف (RSI طلع من تحت 30)");
+     }
+   return("");
   }
 
 //--- closed trades of today (to report wins / losses)

@@ -13,7 +13,7 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.30"
+#property version     "1.31"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -452,6 +452,9 @@ void ReportCloses()
   {
    static long lastDeal = 0;
    static bool first = true;
+   static datetime t0 = 0;
+   if(t0 == 0)
+      t0 = TimeCurrent(); // closes before the EA started are old news, even if MT5 loads its history late (weekend / reconnect)
    if(!HistorySelect(TimeCurrent() - 86400 * 2, TimeCurrent() + 3600))
       return;
    int total = HistoryDealsTotal();
@@ -477,6 +480,8 @@ void ReportCloses()
          continue;
         }
       lastDeal = (long)d;
+      if((datetime)HistoryDealGetInteger(d, DEAL_TIME) < t0 - 5)
+         continue;
       double pnl = HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION);
       // the closing deal's comment is set by the broker ([sl]/[tp]); find our id through the position
       long pid = HistoryDealGetInteger(d, DEAL_POSITION_ID);

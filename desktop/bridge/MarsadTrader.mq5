@@ -13,7 +13,7 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.10"
+#property version     "1.20"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -149,6 +149,14 @@ bool HasComment(const string cm)
   }
 
 //--- day loss guard: equity versus the balance at the start of the day
+// Friday evening (GMT): no new trades, and Marsad's own trades are closed before the weekend gap
+bool NearWeekend(const int hourGMT)
+  {
+   MqlDateTime g;
+   TimeToStruct(TimeGMT(), g);
+   return(g.day_of_week == 5 && g.hour >= hourGMT);
+  }
+
 bool DayBlocked()
   {
    MqlDateTime d;
@@ -249,6 +257,11 @@ void Execute(const string line)
       Log(id + "|skip|وصلنا حد الخسارة اليومي — موقف لبكرا");
       return;
      }
+   if(NearWeekend(20))
+     {
+      Log(id + "|skip|آخر الجمعة — ما بفتح صفقات قبل الويكند");
+      return;
+     }
    bool buy = (p[2] == "BUY");
    double slD = StringToDouble(p[3]), tpD = StringToDouble(p[4]);
    MqlTick t;
@@ -295,6 +308,13 @@ void Manage()
       double op = PositionGetDouble(POSITION_PRICE_OPEN), sl = PositionGetDouble(POSITION_SL), tp = PositionGetDouble(POSITION_TP);
       double cur = PositionGetDouble(POSITION_PRICE_CURRENT);
       int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      if(NearWeekend(21))
+        {
+         int ux = StringFind(cm, "_");
+         if(trade.PositionClose(tk))
+            Log((ux > 0 ? StringSubstr(cm, ux + 1) : IntegerToString((long)tk)) + "|time|آخر الجمعة — سكّرت قبل الويكند");
+         continue;
+        }
       // time limit from the comment "M<minutes>_<id>"
       int us = StringFind(cm, "_");
       if(StringSubstr(cm, 0, 1) == "M" && us > 1)

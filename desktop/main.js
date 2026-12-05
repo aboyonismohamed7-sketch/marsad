@@ -80,7 +80,7 @@ ipcMain.handle('mhq:order', (e, o) => {
     const sl = +o.sl, tp = +o.tp, dur = Math.max(0, Math.round(+o.dur || 0)); if (!(sl > 0) || !(tp > 0) || dur > 100000) return false;
     fs.mkdirSync(path.dirname(CF('x')), { recursive: true });
     let lines = []; try { lines = fs.readFileSync(CF('marsad_orders.txt'), 'utf8').split(/\r?\n/).filter(Boolean); } catch (err) {}
-    lines.push([o.id, o.mk, o.side, sl, tp, dur, Math.floor(Date.now() / 1000)].join(';')); lines = lines.slice(-30);
+    const rk = +o.risk > 0 ? Math.max(0.25, Math.min(2, +o.risk)) : 0; lines.push([o.id, o.mk, o.side, sl, tp, dur, Math.floor(Date.now() / 1000)].concat(rk ? [rk.toFixed(2)] : []).join(';')); lines = lines.slice(-30);
     fs.writeFileSync(CF('marsad_orders.txt'), lines.join('\n') + '\n'); return true;
   } catch (err) { return false; }
 });

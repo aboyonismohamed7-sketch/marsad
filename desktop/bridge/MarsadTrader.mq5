@@ -13,13 +13,14 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.31"
+#property version     "1.40"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
 
 input bool   InpAllowReal   = false;  // Allow a REAL account (false = demo only)
-input double InpRiskPct     = 1.0;    // Risk per trade (% of balance)
+input double InpRiskPct     = 1.0;    // Risk per trade (% of balance) when the office doesn't send one
+input double InpMaxRisk     = 2.0;    // Hard cap: the office can ask for more on very strong signals, never above this
 input int    InpMaxOpen     = 3;      // Max open Marsad trades at the same time
 input double InpDailyLoss   = 3.0;    // Stop for the day after losing this % of balance
 input int    InpMaxAgeSec   = 120;    // Ignore signals older than this (seconds)
@@ -199,7 +200,7 @@ double OwnDayPnl()
    return(p);
   }
 
-double LotsFor(const string sym, const double slDist)
+double LotsFor(const string sym, const double slDist, const double riskPct)
   {
    double tv = SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_VALUE_LOSS);
    if(tv <= 0)
@@ -211,7 +212,7 @@ double LotsFor(const string sym, const double slDist)
    if(tv <= 0 || ts <= 0 || slDist <= 0 || st <= 0)
       return(0);
    double lossPerLot = slDist / ts * tv;
-   double risk = AccountInfoDouble(ACCOUNT_BALANCE) * InpRiskPct / 100.0;
+   double risk = AccountInfoDouble(ACCOUNT_BALANCE) * riskPct / 100.0;
    double lots = MathFloor(risk / lossPerLot / st) * st;
    if(lots < mn)
      {
@@ -279,7 +280,14 @@ void Execute(const string line)
    double price = buy ? t.ask : t.bid;
    double sl = NormalizeDouble(buy ? price - slD : price + slD, dg);
    double tp = NormalizeDouble(buy ? price + tpD : price - tpD, dg);
-   double lots = LotsFor(sym, slD);
+   double rk = InpRiskPct;
+   if(ArraySize(p) >= 8)
+     {
+      double q = StringToDouble(p[7]);
+      if(q > 0)
+         rk = MathMax(0.25, MathMin(InpMaxRisk, q));
+     }
+   double lots = LotsFor(sym, slD, rk);
    if(lots <= 0)
      {
       Log(id + "|skip|الرصيد صغير على أصغر لوت مع هالوقف");
@@ -290,7 +298,7 @@ void Execute(const string line)
    trade.SetDeviationInPoints(30);
    bool ok = buy ? trade.Buy(lots, sym, price, sl, tp, cm) : trade.Sell(lots, sym, price, sl, tp, cm);
    if(ok && (trade.ResultRetcode() == TRADE_RETCODE_DONE || trade.ResultRetcode() == TRADE_RETCODE_PLACED))
-      Log(id + "|open|" + (buy ? "شراء " : "بيع ") + sym + " " + DoubleToString(lots, 2) + " لوت @ " + DoubleToString(trade.ResultPrice(), dg) + " وقف " + DoubleToString(sl, dg) + " هدف " + DoubleToString(tp, dg));
+      Log(id + "|open|" + (buy ? "شراء " : "بيع ") + sym + " " + DoubleToString(lots, 2) + " لوت (مخاطرة " + DoubleToString(rk, 2) + "%) @ " + DoubleToString(trade.ResultPrice(), dg) + " وقف " + DoubleToString(sl, dg) + " هدف " + DoubleToString(tp, dg));
    else
       Log(id + "|fail|ما انفتحت: " + trade.ResultRetcodeDescription());
   }

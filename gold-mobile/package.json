@@ -1,0 +1,13 @@
+{
+  "name": "gold-office-mobile",
+  "private": true,
+  "description": "Android app shell (Capacitor) around ../gold",
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}

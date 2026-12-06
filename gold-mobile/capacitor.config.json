@@ -1,0 +1,8 @@
+{
+  "appId": "com.marsad.goldoffice",
+  "appName": "مكتب الذهب",
+  "webDir": "../gold",
+  "backgroundColor": "#0f0d0a",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "android": { "backgroundColor": "#0f0d0a", "allowMixedContent": true }
+}

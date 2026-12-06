@@ -13,7 +13,7 @@
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.50"
+#property version     "1.51"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -260,7 +260,7 @@ void Execute(const string line)
       Log(id + "|skip|وصلنا حد الخسارة اليومي — موقف لبكرا");
       return;
      }
-   if(NearWeekend(20))
+   if(NearWeekend(19))
      {
       Log(id + "|skip|آخر الجمعة — ما بفتح صفقات قبل الويكند");
       return;
@@ -318,7 +318,7 @@ void Manage()
       double op = PositionGetDouble(POSITION_PRICE_OPEN), sl = PositionGetDouble(POSITION_SL), tp = PositionGetDouble(POSITION_TP);
       double cur = PositionGetDouble(POSITION_PRICE_CURRENT);
       int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
-      if(NearWeekend(21))
+      if(NearWeekend(20))
         {
          int ux = StringFind(cm, "_");
          if(trade.PositionClose(tk))

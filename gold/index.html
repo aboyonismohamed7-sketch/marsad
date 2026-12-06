@@ -323,8 +323,13 @@ function hours(ts){const b={};for(const t of ts){const h=new Date(t.t).getHours(
   return Object.entries(b).map(([k,v])=>({k:+k,...v})).filter(x=>x.n>=3).sort((a,b)=>a.r-b.r)}
 let view='live',state=null,audio=null,sel=null;
 const AI=LS.get('gold_ai',{});
+const ENGINE=new URLSearchParams(location.search).has('engine');let BRIDGED=false;
+const ACTOR=()=>ENGINE||!BRIDGED; /* مين بيبعت الصفقات: المكتب المخفي على الكمبيوتر، أو التطبيق إذا شغال لحاله */
+async function pullSettings(){try{const r=await fetch('api/settings',{cache:'no-store'});if(!r.ok)return false;const j=await r.json();BRIDGED=true;
+  if(j&&typeof j==='object'&&Object.keys(j).length){const st=S.start;Object.assign(S,j);if(!j.start)S.start=st;LS.set('gold_s',S)}return true}catch(e){return false}}
+function saveS(){LS.set('gold_s',S);if(BRIDGED&&!ENGINE)fetch('api/settings',{method:'POST',body:JSON.stringify(S)}).then(r=>{if(!r.ok)$('msg').textContent='انحفظ على هالجهاز بس. إعدادات المكتب بتتغير من الكمبيوتر.'}).catch(()=>{})}
 
-async function tg(text){if(!S.tok||!S.chat)return false;
+async function tg(text,force){if(!S.tok||!S.chat||(!force&&!ACTOR()))return false;
   const u='https://api.telegram.org/bot'+S.tok+'/sendMessage?'+new URLSearchParams({chat_id:S.chat,text});
   try{const r=await fetch(u);return r.ok}catch(e){try{await fetch(u,{mode:'no-cors'});return true}catch(e2){return false}}}
 function beep(){try{if(audio){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.35)}}catch(e){}
@@ -362,6 +367,7 @@ const outName=o=>o==='tp'?'الهدف':o==='sl'?'الوقف':o==='be'?'ماجد 
 
 async function tick(){
   let c5,c1;ERRS=[];
+  if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetch('api/ai',{cache:'no-store'})).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}
   catch(e){$('dot').className='dot';$('upd').textContent='ما في اتصال';
     const all=ERRS.length&&ERRS.every(x=>x.includes('محجوب'));
@@ -376,9 +382,9 @@ async function tick(){
     state={PR,r,r0,live,hist,bt:r.trades,closes:closed.slice(-60).map(x=>x.c),c15:closed.filter((x,i)=>(closed.length-1-i)%3===0).map(x=>x.c),closed,hh};
     if(!TUNE||Date.now()-TUNE.at>30*60000)setTimeout(()=>{try{TUNE=tune(PR);LS.set('gold_tune',TUNE);render()}catch(e){console.error(e)}},50);
     if(r.open&&!sn['o'+r.open.t]){sn['o'+r.open.t]=1;LS.set('gold_seen',sn);
-      if(!fresh&&now-r.open.t<20*60000){const a=await aiReview(r.open);if(a){AI[r.open.t]=a;LS.set('gold_ai',AI)}
+      if(!fresh&&now-r.open.t<20*60000&&ACTOR()){const a=await aiReview(r.open);if(a){AI[r.open.t]=a;LS.set('gold_ai',AI);if(ENGINE)fetch('api/ai',{method:'POST',body:JSON.stringify(AI)}).catch(()=>{})}
         if(a&&a.d==='reject'&&S.veto)tg(`🧠 زياد رفض صفقة ${dirTxt(r.open.dir)} @ ${f2(r.open.e)}: ${a.why}`);else notify(sigTxt(r.open,a))}}
-    for(const t of r.trades){if(!sn['c'+t.t]){sn['c'+t.t]=1;if(!fresh&&now-t.xt<20*60000&&!(AI[t.t]&&AI[t.t].d==='reject'&&S.veto))notify(outTxt(t))}}
+    for(const t of r.trades){if(!sn['c'+t.t]){sn['c'+t.t]=1;if(!fresh&&ACTOR()&&now-t.xt<20*60000&&!(AI[t.t]&&AI[t.t].d==='reject'&&S.veto))notify(outTxt(t))}}
     LS.set('gold_seen',sn);
     render();
     $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?'MT5 '+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
@@ -622,17 +628,18 @@ function showSheet(id){const sh=$('sheet');let h='<button class="x" id="sx">✕<
 
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x===b));
   ['office','pTeam','pSig','pSet'].forEach(p=>$(p).classList.toggle('show',p===b.dataset.p))});
-const F=['risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];F.forEach(k=>$(k).value=S[k]);['gS','gV','gB','veto'].forEach(k=>$(k).checked=!!S[k]);
+const F=['risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
 $('save').onclick=()=>{S.risk=+$('risk').value||1;S.bal=+$('bal').value||1000;TUNE=null;S.bridge=$('bridge').value.trim();SRC=null;S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();S.gk=$('gk').value.trim();S.th=+$('th').value||3;S.rr=+$('rr').value||1.5;S.exp=+$('exp').value||60;S.cost=+$('cost').value||0;
-  ['gS','gV','gB','veto'].forEach(k=>S[k]=$(k).checked);LS.set('gold_s',S);$('msg').textContent='انحفظ. عم بعيد الحساب…';tick()};
-$('test').onclick=async()=>{S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();$('msg').textContent='عم ببعث…';const ok=await tg('✅ مكتب الذهب متصل. رح توصلك الصفقات السريعة هون.');$('msg').textContent=ok?'انبعتت، شيّك تلجرام.':'ما زبط. تأكد من التوكن ورقم الشات، وإنك بعتت للبوت رسالة أول.'};
+  ['gS','gV','gB','veto'].forEach(k=>S[k]=$(k).checked);$('msg').textContent='انحفظ. عم بعيد الحساب…';saveS();tick()};
+$('test').onclick=async()=>{S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();$('msg').textContent='عم ببعث…';const ok=await tg('✅ مكتب الذهب متصل. رح توصلك الصفقات السريعة هون.',true);$('msg').textContent=ok?'انبعتت، شيّك تلجرام.':'ما زبط. تأكد من التوكن ورقم الشات، وإنك بعتت للبوت رسالة أول.'};
 $('alerts').onclick=async()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();await audio.resume()}catch(e){}beep();$('msg').textContent='تفعّل الصوت. خلّي الصفحة مفتوحة.'};
-$('tApply').onclick=()=>{if(!TUNE||!TUNE.best)return;Object.assign(S,TUNE.best);LS.set('gold_s',S);['th','rr','exp'].forEach(k=>$(k).value=S[k]);TUNE=null;$('tuneTxt').textContent='انطبق. عم بعيد الحساب…';tick()};
+$('tApply').onclick=()=>{if(!TUNE||!TUNE.best)return;Object.assign(S,TUNE.best);saveS();['th','rr','exp'].forEach(k=>$(k).value=S[k]);TUNE=null;$('tuneTxt').textContent='انطبق. عم بعيد الحساب…';tick()};
 $('tRun').onclick=()=>{if(!state)return;$('tuneTxt').textContent='عم يجرب 36 إعداد…';setTimeout(()=>{TUNE=tune(state.PR);LS.set('gold_tune',TUNE);render()},50)};
 $('sLive').onclick=()=>{view='live';$('sLive').className='on';$('sBt').className='';state&&render()};
 $('sBt').onclick=()=>{view='bt';$('sBt').className='on';$('sLive').className='';state&&render()};
-try{W3=build3D()}catch(e){console.error(e)}
-tick();setInterval(tick,60000);
+(async()=>{if(await pullSettings())fill();
+  if(!ENGINE)try{W3=build3D()}catch(e){console.error(e)}
+  tick();setInterval(tick,60000)})();
 try{if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>

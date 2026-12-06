@@ -8,7 +8,7 @@
 //|  interfere with your own bot. Attach it to any one chart.        |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.30"
+#property version     "1.31"
 #property description "Marsad HQ Pro bridge: read-only status export (does not trade)."
 
 input int InpSeconds   = 2;    // (old setting, kept for compatibility)
@@ -160,6 +160,7 @@ void WriteState(const bool alive)
   {
    string j = "{\"v\":1";
    j += ",\"ts\":" + IntegerToString((long)TimeGMT());
+   j += ",\"srvOff\":" + IntegerToString((long)(TimeTradeServer() - TimeGMT()));
    j += ",\"alive\":" + Bool(alive);
    j += ",\"connected\":" + Bool(TerminalInfoInteger(TERMINAL_CONNECTED) != 0);
    j += ",\"algo\":" + Bool(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) != 0);

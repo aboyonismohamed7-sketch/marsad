@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120703
+BRIDGE_VER = 2026120704
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -206,7 +206,7 @@ class H(SimpleHTTPRequestHandler):
             global LAST_PING
             if "engine" in q:
                 LAST_PING = time.time()
-            return self.send_json({"ok": True, "bridge": BRIDGE_VER})
+            return self.send_json({"ok": True, "bridge": BRIDGE_VER, "engine_alive": engine_alive()})
         if u.path.endswith("/api/klines"):
             d = klines(q.get("tf", ["5m"])[0], int(q.get("n", ["1000"])[0]))
             return self.send_json(d if d is not None else {"error": "mt5"}, 200 if d is not None else 503)
@@ -218,6 +218,9 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json(mytrades())
         if u.path.endswith("/api/news"):
             return self.send_json(news())
+        if u.path in ("/", "", "/index.html") and "engine" in q:
+            global ENGINE_LOADS
+            ENGINE_LOADS += 1
         if u.path in ("/", ""):
             self.path = "/index.html"
         return super().do_GET()
@@ -336,40 +339,59 @@ def kill_engines():
         log("ما قدرت أسكّر المكتب القديم:", e)
 
 
-def find_browser():
-    pf = [os.environ.get(k, "") for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
-    names = [r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"]
-    for n in names:
+def find_browsers():
+    pf = [os.environ.get(k, "") for k in ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)")]
+    out = []
+    for n in (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe"):
         for b in pf:
             p = os.path.join(b, n)
-            if b and os.path.exists(p):
-                return p
-    return None
+            if b and os.path.exists(p) and p not in out:
+                out.append(p)
+    return out
+
+
+ENGINE_LOADS = 0
+
+
+def engine_alive():
+    return time.time() - LAST_PING < 180
 
 
 def start_engine():
-    """بيشغّل المكتب مخفي (بدون شباك) عشان الموظفين يشتغلوا ويبعتوا الصفقات لحالهم."""
+    """بيشغّل المكتب مخفي (بدون شباك). بيجرب Chrome وEdge، وبيتأكد إنه فعلاً اشتغل."""
     global ENGINE, ENGINE_AT
-    kill_engines()
-    br = find_browser()
-    if not br:
-        log("ما لقيت Edge أو Chrome. افتح http://localhost:%d بالمتصفح وخليه مفتوح." % PORT)
+    tries = [(br, flag) for br in find_browsers() for flag in ("--headless=new", "--headless")]
+    if not tries:
+        log("ما لقيت Chrome أو Edge. افتح http://localhost:%d وخليها مفتوحة، وهي بتبعت الصفقات." % PORT)
         return
-    prof = os.path.join(HERE, "engine_profile")
-    ENGINE = subprocess.Popen([br, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                               "--user-data-dir=" + prof, "http://localhost:%d/?engine=1" % PORT],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    ENGINE_AT = time.time()
-    log("الموظفين شغالين بالخلفية ✅")
+    for br, flag in tries:
+        kill_engines()
+        prof = os.path.join(HERE, "engine_profile")
+        try:
+            ENGINE = subprocess.Popen([br, flag, "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                                       "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+                                       "--user-data-dir=" + prof, "http://localhost:%d/?engine=1" % PORT],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception as e:
+            log("ما زبط تشغيل", os.path.basename(br), e)
+            continue
+        ENGINE_AT = time.time()
+        for _ in range(45):
+            time.sleep(1)
+            if time.time() - LAST_PING < 60:
+                log("الموظفين شغالين بالخلفية ✅ (%s)" % os.path.basename(br))
+                return
+        log("ما رد المكتب المخفي مع %s %s (فتح الصفحة %d مرة)، بجرب غيره" % (os.path.basename(br), flag, ENGINE_LOADS))
+    log("الموظفين ما قدروا يشتغلوا بالخلفية. افتح http://localhost:%d وخليها مفتوحة، وهي بتبعت الصفقات." % PORT)
 
 
 def watch_engine():
     # المتصفح على ويندوز ممكن يسكّر البرنامج اللي شغّلناه ويضل شغال، فبنراقب نبضة المكتب نفسه
     while True:
         time.sleep(60)
-        if ENGINE is not None and time.time() - max(LAST_PING, ENGINE_AT) > 300:
-            log("المكتب المخفي ما بيرد من 5 دقائق، عم بشغله من جديد")
+        if ENGINE is not None and time.time() - max(LAST_PING, ENGINE_AT) > 600:
+            log("المكتب المخفي ما بيرد من 10 دقائق، عم بشغله من جديد")
             start_engine()
 
 

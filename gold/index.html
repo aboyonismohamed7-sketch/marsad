@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120703;
+window.GOLD_VER=2026120704;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
     document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
@@ -353,7 +353,8 @@ function hours(ts){const b={};for(const t of ts){const h=new Date(t.t).getHours(
 let view='live',state=null,audio=null,sel=null;
 const AI=LS.get('gold_ai',{});
 const ENGINE=new URLSearchParams(location.search).has('engine');let BRIDGED=false;
-const ACTOR=()=>ENGINE||!BRIDGED; /* مين بيبعت الصفقات: المكتب المخفي على الكمبيوتر، أو التطبيق إذا شغال لحاله */
+let ENGINE_OK=true;const ISLOCAL=['localhost','127.0.0.1'].includes(location.hostname);
+const ACTOR=()=>ENGINE||!BRIDGED||(ISLOCAL&&!ENGINE_OK); /* إذا المكتب المخفي مش شغال، صفحة الكمبيوتر المفتوحة بتبعت بداله */ /* مين بيبعت الصفقات: المكتب المخفي على الكمبيوتر، أو التطبيق إذا شغال لحاله */
 async function pullSettings(){try{const r=await fetch('api/settings',{cache:'no-store'});if(!r.ok)return false;const j=await r.json();BRIDGED=true;
   if(j&&typeof j==='object'&&Object.keys(j).length){const st=S.start;Object.assign(S,j);if(!j.start)S.start=st;LS.set('gold_s',S)}return true}catch(e){return false}}
 function saveS(){LS.set('gold_s',S);if(BRIDGED&&!ENGINE)fetch('api/settings',{method:'POST',body:JSON.stringify(S)}).then(r=>{if(!r.ok)$('msg').textContent='انحفظ على هالجهاز بس. إعدادات المكتب بتتغير من الكمبيوتر.'}).catch(()=>{})}
@@ -400,8 +401,8 @@ function durStats(ts){if(!ts.length)return null;const a=ts.map(mins).sort((x,y)=
 
 async function tick(){
   let c5,c1;ERRS=[];
-  if(ENGINE&&BRIDGED)fetch('api/ping?engine=1').then(r=>r.json()).then(j=>{const last=+(LS.get('gold_bupd',0));
-    if((j.bridge||0)<2026120703&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
+  if(BRIDGED&&(ENGINE||ISLOCAL))fetch(ENGINE?'api/ping?engine=1':'api/ping').then(r=>r.json()).then(j=>{const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
+    if((j.bridge||0)<2026120704&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetch('index.html',{method:'HEAD',cache:'no-store'})).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetch('api/ai',{cache:'no-store'})).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}

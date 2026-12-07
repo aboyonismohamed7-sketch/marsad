@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120705;
+window.GOLD_VER=2026120706;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
     document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
@@ -289,7 +289,7 @@ function sim(PR,G,P,from,to){P=P||{th:S.th,rr:S.rr,exp:S.exp};
     if(off&&res(off,i,G.be)){if(off.out==='be')beSaved++;if(off.out==='tx')txN++;dR+=off.R;ls=off.R<0?ls+1:0;trades.push(off);off=null;cool=2}
     const v={};let score=0;
     for(const a of AN){const A=st[a.id];let best=0,bs=-Infinity;
-      A.vars.forEach((s,k)=>{if(s.open&&res(s.open,i,false)){s.n++;s.sr+=s.open.R;if(s.open.R>0)s.w++;s.open=null}
+      A.vars.forEach((s,k)=>{if(s.open&&res(s.open,i,false)){s.n++;s.sr+=s.open.R;if(s.open.R>0)s.w++;(s.ds=s.ds||[]).push(Math.max(5,Math.round((s.open.xt-s.open.t)/60000)));if(s.ds.length>60)s.ds.shift();s.open=null}
         const q=s.sr/(s.n+5);if(q>bs+1e-9){bs=q;best=k}
         const vv=VT[a.id][k][i];if(vv&&vv!==s.prev&&!s.open)s.open=mk(a.id,vv,i);s.prev=vv});
       A.act=best;v[a.id]=VT[a.id][best][i];score+=wt(A.vars[best])*v[a.id]*norm}
@@ -398,6 +398,12 @@ function entryState(o,price){const age=Math.max(0,Math.round((Date.now()-o.t)/60
   if(mv>=0.3)return{go:0,icon:'⛔',t:'فاتت، لا تفوت',d:`السعر راح ${mv.toFixed(1)}R لصالح الصفقة. إذا فتت هلأ الوقف بيصير بعيد والربح قليل.`,age};
   if(mv<=-0.5)return{go:0,icon:'⛔',t:'لا تفوت',d:'السعر قرّب من الوقف.',age};
   return{go:0,icon:'⏳',t:'فاتت، لا تفوت',d:`الإشارة صرلها ${durTxt(age)}، وخلص وقت الدخول (${ENTRY_MIN} دقائق).`,age}}
+/* صفقة كل موظف لحاله: فوت هلأ ولا فاتت، وقديش صرلها، وقديش صفقاته بتاخد عادةً */
+function empInfo(id){const s=state&&state.r.st[id];if(!s)return null;const o=s.open,ds=(s.ds||[]).slice().sort((x,y)=>x-y),med=ds.length?ds[Math.floor(ds.length/2)]:null;
+  if(!o)return{o:null,med};const es=entryState(o,state.live.c);return{o,es,med,end:tm(o.t+S.exp*60000)}}
+function empLine(id){const e=empInfo(id);if(!e)return'';const m=e.med?` · صفقاته عادةً بتاخد ${durTxt(e.med)}`:'';
+  if(!e.o)return`ما عنده صفقة مفتوحة هلأ${m}`;
+  return`صفقته هلأ: ${dirTxt(e.o.dir)} @ ${f2(e.o.e)} · ${e.es.icon} ${e.es.t} · صرلها ${durTxt(Math.max(1,e.es.age))} · بتسكر بأقصى حد ${e.end}${m}`}
 const sigTxt=(t,a)=>{const L=lot(Math.abs(t.e-t.sl0)),m=memory(),es=entryState(t,state?state.live.c:t.e);return `${es.go?'🟢 فوت هلأ':'⚠️ إشارة متأخرة، '+es.t}: ذهب ${dirTxt(t.dir)} @ ${f2(t.e)}\n🕐 طلعت الساعة ${tm(t.t)}${es.go?` · بتلحق تفوت لحد ${tm(t.t+ENTRY_MIN*60000)} إذا السعر لسا قريب`:` · ${es.d}`}\nوقف ${f2(t.sl0)} · هدف ${f2(t.tp)}\nاتفاق ${t.agree}/${AN.length}\n⏱ المدة: ${(d=>d?'عادةً حوالي '+durTxt(d.med)+'، ':'')(state&&durStats(state.r.trades))}وأقصى شي ${durTxt(S.exp)} (لحد ${tm(t.t+S.exp*60000)})\n📏 مازن: ${L.tooBig?'حتى أصغر لوت أكبر من '+S.risk+'% من حسابك، الأحسن تتركها':'الحجم المناسب '+L.lots+' لوت (مخاطرة '+S.risk+'% = '+L.money.toFixed(0)+'$)'}${m&&m.warnNow?'\n⚠️ '+m.warnNow:''}${a?`\n🧠 زياد (${a.conf||'?'}%): ${a.d==='approve'?'موافق':a.d==='reject'?'رافض':'ما رد'} — ${a.why}`:''}\n(تجريبي، مش نصيحة مالية)`};
 const outTxt=t=>`${t.R>0?'✅':t.out==='be'?'➖':'❌'} صفقة الذهب ${dirTxt(t.dir)} سكّرت (${outName(t.out)}) · ${t.R>0?'+':''}${t.R.toFixed(2)}R\n⏱ استمرت ${durTxt(mins(t))}`;
 const outName=o=>o==='tp'?'الهدف':o==='sl'?'الوقف':o==='be'?'ماجد حماها على الدخول':o==='tx'?'ما تحركت، سكّرها ماجد بدري':'خلصت المدة';
@@ -477,7 +483,7 @@ function render(){
    ${(d=>d?`<div class="row"><span>عادةً الصفقة بتاخد</span><b>${durTxt(d.med)}</b></div>`:'')(durStats(r.trades))}
    <div class="row"><span>الحجم المناسب (مازن)</span><b class="num">${(L=>L.tooBig?'أقل من أصغر لوت':L.lots+' لوت')(lot(Math.abs(o.e-o.sl0)))}</b></div>${a?zHtml(a):''}`:'ما في صفقة مفتوحة هلأ. المكتب بيستنى اتفاق قوي والحراس يسمحوا.';
   $('team').innerHTML=AN.map(a=>{const s=r.st[a.id],v=l.v[a.id];
-    return`<div class="m"><div class="av">${a.n[0]}</div><div><b>${a.n}</b> · ${a.r}<div class="small">${why(a.id,0,v)}</div><div class="small">بيستعمل هلأ: <b>${a.vl[s.act]}</b> · ${s.n} صفقة لحاله · نجاح ${s.n?Math.round(s.w/s.n*100):0}% · <span class="num ${s.sr>=0?'buy':'sell'}">${s.sr.toFixed(1)}R</span> · وزنه ${r.wt(s).toFixed(2)}</div></div>
+    return`<div class="m"><div class="av">${a.n[0]}</div><div><b>${a.n}</b> · ${a.r}<div class="small">${why(a.id,0,v)}</div><div class="small" style="color:var(--ink)">${empLine(a.id)}</div><div class="small">بيستعمل هلأ: <b>${a.vl[s.act]}</b> · ${s.n} صفقة لحاله · نجاح ${s.n?Math.round(s.w/s.n*100):0}% · <span class="num ${s.sr>=0?'buy':'sell'}">${s.sr.toFixed(1)}R</span> · وزنه ${r.wt(s).toFixed(2)}</div></div>
     <div class="vote ${v>0?'buy':v<0?'sell':'mute'}">${v>0?'شراء':v<0?'بيع':'محايد'}</div></div>`}).join('');
   $('guards').innerHTML=GD.map(g=>{const s=gState(g.id);return`<div class="m"><div class="av">${g.n[0]}</div><div><b>${g.n}</b> · ${g.r}<div class="small">${esc(gWhy(g.id))}</div></div><div class="vote ${s.ok?'buy':'sell'}">${esc(s.t)}</div></div>`}).join('');
   const s0=stats(r0.trades),s1=stats(r.trades);
@@ -596,7 +602,9 @@ function build3D(){
     if(!state)return;const{r,closes,live}=state,l=r.last,o=r.open;
     people.forEach(p=>{const id=p.o.id;
       if(AN.find(a=>a.id===id)){const v=l.v[id],s=r.st[id],c=vcol(v),t=v>0?'شراء':v<0?'بيع':'محايد';
-        screen(p.MT,p.o.r,t,c,`${s.n} صفقة · ${s.sr.toFixed(1)}R · وزن ${r.wt(s).toFixed(2)}`,closes);lbl(p.LT,p.o.n,t+(o&&v===o.dir?' ✓':''),c);p.agree=!!(o&&v===o.dir)}
+        const e=empInfo(id),big=e&&e.o?`${dirTxt(e.o.dir)} ${e.es.go?'· فوت هلأ':'· صرلها '+Math.max(1,e.es.age)+'د'}`:t,bc=e&&e.o?(e.es.go?'#3ecf8e':'#e8b84a'):c;
+        screen(p.MT,p.o.r,big,bc,`${s.n} صفقة · ${s.sr.toFixed(1)}R${e&&e.med?' · عادةً '+e.med+'د':''}`,closes);
+        lbl(p.LT,p.o.n,e&&e.o?`${dirTxt(e.o.dir)} ${e.es.go?'🟢 فوت':Math.max(1,e.es.age)+'د'}`:t+(o&&v===o.dir?' ✓':''),bc);p.agree=!!(o&&v===o.dir)}
       else{const g=gState(id),c=g.ok?'#3ecf8e':'#ff6b6b';screen(p.MT,p.o.r,g.t,c,id==='rev'?'المراجعة الأسبوعية':id==='ai'?'Gemini':'حارس',id==='vol'?closes:null);lbl(p.LT,p.o.n,g.t,c);p.agree=false}});
     lbl(MLT,'المدير',o?dirTxt(o.dir)+' مفتوحة':Math.abs(l.score)>=S.th?'اتفاق قوي':'بيستنى',o?vcol(o.dir):'#e8b84a');
     const sd=Math.sign(l.score),x=WS.x;x.fillStyle='#0b0a08';x.fillRect(0,0,1024,512);x.direction='rtl';x.textAlign='right';
@@ -664,6 +672,7 @@ function showSheet(id){const sh=$('sheet');let h='<button class="x" id="sx">✕<
   else if(AN.find(a=>a.id===id)){const a=AN.find(x=>x.id===id),r=state.r,s=r.st[id],v=r.last.v[id];
     h+=`<b>${a.n}</b> · ${a.r}<div class="small">طريقته: ${a.d}</div><div style="font-size:24px;font-weight:800;margin:8px 0" class="${v>0?'buy':v<0?'sell':'mute'}">${v>0?'بيقول: شراء':v<0?'بيقول: بيع':'محايد هلأ'}</div>
     <div class="mute">${why(id,0,v)}</div>
+    <div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#14120e">${empLine(id)}</div>
     <div class="small" style="margin-top:8px">بيتعلم: بيتداول تجريبي بـ٣ طرق مع بعض، وبيصوّت بالطريقة اللي ربحت أكثر.</div>
     <table class="cmp" style="margin:6px 0 8px"><tr><th>الطريقة</th><th>صفقات</th><th>نجاح</th><th>R</th></tr>${s.vars.map((q,k)=>`<tr><td>${k===s.act?'⭐ ':''}${a.vl[k]}</td><td class="num">${q.n}</td><td class="num">${q.n?Math.round(q.w/q.n*100):0}%</td><td class="num ${q.sr>=0?'buy':'sell'}">${q.sr.toFixed(1)}</td></tr>`).join('')}</table><div class="row"><span>صفقاته لحاله</span><b>${s.n}</b></div><div class="row"><span>نسبة نجاحه</span><b>${s.n?Math.round(s.w/s.n*100):0}%</b></div>
     <div class="row"><span>مجموع R</span><b class="num ${s.sr>=0?'buy':'sell'}">${s.sr.toFixed(1)}R</b></div><div class="row"><span>وزنه بالقرار</span><b>${r.wt(s).toFixed(2)}</b></div>`}

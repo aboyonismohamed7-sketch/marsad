@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120705
+BRIDGE_VER = 2026120706
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -212,9 +212,14 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json(read_json(AIFILE, {}))
         if u.path.endswith("/api/ping"):
             global LAST_PING
+            out = {"ok": True, "bridge": BRIDGE_VER, "engine_alive": engine_alive()}
             if "engine" in q:
-                LAST_PING = time.time()
-            return self.send_json({"ok": True, "bridge": BRIDGE_VER, "engine_alive": engine_alive()})
+                eid, ev = q.get("id", ["?"])[0], int(q.get("v", ["0"])[0] or 0)
+                out["leader"] = engine_seen(eid, ev)
+                if out["leader"]:
+                    LAST_PING = time.time()
+                out["disk"] = disk_ver()
+            return self.send_json(out)
         if u.path.endswith("/api/klines"):
             d = klines(q.get("tf", ["5m"])[0], int(q.get("n", ["1000"])[0]))
             return self.send_json(d if d is not None else {"error": "mt5"}, 200 if d is not None else 503)
@@ -364,12 +369,15 @@ def kill_engines():
     """بيسكّر أي مكتب مخفي قديم، عشان ما يصير في نسختين بيبعتوا نفس الصفقة."""
     if os.name != "nt":
         return
-    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*engine_profile*' } | "
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*engine_profile*' -and $_.ProcessId -ne $PID } | "
           "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
     try:
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps], timeout=30,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        ps2 = "$n=0; " + ps.replace("Stop-Process", "$n++; Stop-Process") + "; Write-Output $n"
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps2], timeout=40, capture_output=True, text=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        n = (r.stdout or "").strip().splitlines()[-1:] or ["?"]
+        if n[0] not in ("0", "?"):
+            log("سكّرت %s عملية من المكتب المخفي القديم" % n[0])
     except Exception as e:
         log("ما قدرت أسكّر المكتب القديم:", e)
 
@@ -386,6 +394,30 @@ def find_browsers():
 
 
 ENGINE_LOADS = 0
+ENGINES = {}
+
+
+def disk_ver():
+    try:
+        return ver_of(open(os.path.join(HERE, "index.html"), "rb").read(), r"window\.GOLD_VER")
+    except Exception:
+        return 0
+
+
+def engine_seen(eid, ver):
+    """بيسجّل كل مكتب مخفي شغال. واحد بس (الأحدث) بيبعت الصفقات، والباقي بيسكتوا."""
+    now = time.time()
+    if eid not in ENGINES:
+        log("مكتب مخفي اتصل (نسخة %s)" % ver)
+    ENGINES[eid] = (ver, ENGINES.get(eid, (0, 0, now))[2] if eid in ENGINES else now, now)
+    ENGINES[eid] = (ver, ENGINES[eid][1], now)
+    for k in [k for k, v in ENGINES.items() if now - v[2] > 150]:
+        del ENGINES[k]
+    leader = sorted(ENGINES.items(), key=lambda kv: (-kv[1][0], kv[1][1]))[0][0]
+    if len(ENGINES) > 1 and not getattr(engine_seen, "warned", False):
+        engine_seen.warned = True
+        log("في %d مكاتب مخفية شغالة. واحد بس رح يبعت الصفقات." % len(ENGINES))
+    return eid == leader
 
 
 def engine_alive():

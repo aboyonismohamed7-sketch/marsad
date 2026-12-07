@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120701;
+window.GOLD_VER=2026120702;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
     document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
@@ -391,6 +391,7 @@ function durStats(ts){if(!ts.length)return null;const a=ts.map(mins).sort((x,y)=
 
 async function tick(){
   let c5,c1;ERRS=[];
+  if(ENGINE&&BRIDGED)fetch('api/ping?engine=1').catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetch('index.html',{method:'HEAD',cache:'no-store'})).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetch('api/ai',{cache:'no-store'})).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}

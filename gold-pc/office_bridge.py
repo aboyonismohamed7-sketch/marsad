@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120701
+BRIDGE_VER = 2026120702
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -201,6 +201,11 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json(st)
         if u.path.endswith("/api/ai"):
             return self.send_json(read_json(AIFILE, {}))
+        if u.path.endswith("/api/ping"):
+            global LAST_PING
+            if "engine" in q:
+                LAST_PING = time.time()
+            return self.send_json({"ok": True, "bridge": BRIDGE_VER})
         if u.path.endswith("/api/klines"):
             d = klines(q.get("tf", ["5m"])[0], int(q.get("n", ["1000"])[0]))
             return self.send_json(d if d is not None else {"error": "mt5"}, 200 if d is not None else 503)
@@ -272,17 +277,38 @@ def restart():
     w = os.path.join(os.path.dirname(exe), "pythonw.exe")
     if os.path.exists(w):
         exe = w
-    try:
-        if ENGINE is not None and ENGINE.poll() is None:
-            ENGINE.terminate()
-    except Exception:
-        pass
+    kill_engines()
     subprocess.Popen([exe, os.path.abspath(__file__), "--hidden", "--wait"], cwd=HERE,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     os._exit(0)
 
 
 ENGINE = None
+ENGINE_AT = 0.0
+LAST_PING = 0.0
+
+
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False  # نسخة وحدة بس من الجسر
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def kill_engines():
+    """بيسكّر أي مكتب مخفي قديم، عشان ما يصير في نسختين بيبعتوا نفس الصفقة."""
+    if os.name != "nt":
+        return
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*engine_profile*' } | "
+          "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], timeout=30,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:
+        log("ما قدرت أسكّر المكتب القديم:", e)
 
 
 def find_browser():
@@ -298,7 +324,8 @@ def find_browser():
 
 def start_engine():
     """بيشغّل المكتب مخفي (بدون شباك) عشان الموظفين يشتغلوا ويبعتوا الصفقات لحالهم."""
-    global ENGINE
+    global ENGINE, ENGINE_AT
+    kill_engines()
     br = find_browser()
     if not br:
         log("ما لقيت Edge أو Chrome. افتح http://localhost:%d بالمتصفح وخليه مفتوح." % PORT)
@@ -308,15 +335,16 @@ def start_engine():
                                "--user-data-dir=" + prof, "http://localhost:%d/?engine=1" % PORT],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    atexit.register(lambda: ENGINE and ENGINE.poll() is None and ENGINE.terminate())
+    ENGINE_AT = time.time()
     log("الموظفين شغالين بالخلفية ✅")
 
 
 def watch_engine():
+    # المتصفح على ويندوز ممكن يسكّر البرنامج اللي شغّلناه ويضل شغال، فبنراقب نبضة المكتب نفسه
     while True:
         time.sleep(60)
-        if ENGINE is not None and ENGINE.poll() is not None:
-            log("المكتب المخفي وقف، عم بشغله من جديد")
+        if ENGINE is not None and time.time() - max(LAST_PING, ENGINE_AT) > 300:
+            log("المكتب المخفي ما بيرد من 5 دقائق، عم بشغله من جديد")
             start_engine()
 
 
@@ -325,7 +353,7 @@ if __name__ == "__main__":
     if "--wait" in sys.argv:
         time.sleep(5)
     try:
-        srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+        srv = Server(("0.0.0.0", PORT), H)
     except OSError:
         log("المكتب شغال أصلاً.")
         if not hidden:

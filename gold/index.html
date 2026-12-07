@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120714;
+window.GOLD_VER=2026120715;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -211,7 +211,7 @@ const SOURCES=[
 async function kl(int,lim){
   const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
-    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live))LIVE=d.live;const rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
+    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live)){LIVE=d.live;LS.set('gold_live_pc',d.live)}const rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);
       if(!r.ok){ERRS.push(src.n+' '+r.status);continue}
@@ -521,7 +521,8 @@ function render(){
    <tr><td>عدد الصفقات</td><td class="num">${s0.n}</td><td class="num">${s1.n}</td></tr><tr><td>نسبة النجاح</td><td class="num">${s0.wr.toFixed(0)}%</td><td class="num">${s1.wr.toFixed(0)}%</td></tr>
    <tr><td>مجموع R</td><td class="num ${s0.sr>=0?'buy':'sell'}">${s0.sr.toFixed(1)}R</td><td class="num ${s1.sr>=0?'buy':'sell'}">${s1.sr.toFixed(1)}R</td></tr></table>
    <div class="small" style="margin-top:6px">${s1.sr>s0.sr?'الحراس حسّنوا النتيجة بهالفترة.':'الحراس ما حسّنوا النتيجة بهالفترة.'} ${DAYS} أيام فترة قصيرة، فلا تحكم عليها لحالها.</div>`;
-  const lvAll=LIVE.filter(t=>!t.skip).slice().sort((a,b)=>b.t-a.t),lv=lvAll.filter(t=>t.x!=null),set=view==='live'?lv:r.trades,s=stats(set);
+  const pcL=ACTOR()?[]:[],mergeL=(()=>{const m={};for(const x of [...(LS.get('gold_live_pc',[])||[]),...LIVE])m[x.t]=x;return Object.values(m)})();
+  const lvAll=mergeL.filter(t=>!t.skip).slice().sort((a,b)=>b.t-a.t),lv=lvAll.filter(t=>t.x!=null),set=view==='live'?lv:r.trades,s=stats(set);
   $('stats').innerHTML=[['عدد الصفقات',s.n],['نسبة النجاح',s.wr.toFixed(0)+'%'],['مجموع R',(s.sr>0?'+':'')+s.sr.toFixed(1)+'R'],['متوسط الصفقة',(s.avg>0?'+':'')+s.avg.toFixed(2)+'R']]
     .map(([k,v],i)=>`<div class="st"><span class="mute">${k}</span><b class="num ${i>=2?(s.sr>=0?'buy':'sell'):''}">${v}</b></div>`).join('')
     +(d=>d?`<div class="st"><span class="mute">مدة الصفقة عادةً</span><b>${durTxt(d.med)}</b></div><div class="st"><span class="mute">الرابحة / الخاسرة</span><b style="font-size:18px">${durTxt(d.win)} / ${durTxt(d.loss)}</b></div>`:'')(durStats(set));

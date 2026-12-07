@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120718;
+window.GOLD_VER=2026120719;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -405,7 +405,7 @@ function memory(){if(!MY||!MY.length)return null;const T=MY.map(p=>({...p,dur:(p
   if(big&&big.net<0)L.push(`أكبر خسارة: ${big.net.toFixed(0)}$ بلوت ${big.vol}.`);
   if(!L.length)L.push('لسا ما في نمط واضح بصفقاتك. كل ما تتداول أكثر بتصير الدروس أوضح.');
   return{n,w,net,dB,hrs,avgVol,manual,L,warnNow:(()=>{const k=Math.floor(new Date().getHours()/3)*3,g=hB[k]||[];return g.length>=8&&sum(g)<0?`إنت عادة بتخسر بهالوقت (${g.length} صفقة، ${sum(g).toFixed(0)}$)`:''})()}}
-function stats(ts){const n=ts.length,w=ts.filter(t=>t.R>0).length,sr=ts.reduce((a,t)=>a+t.R,0);return{n,w,wr:n?w/n*100:0,sr,avg:n?sr/n:0}}
+function stats(ts){const n=ts.length,w=ts.filter(t=>t.R>0.01).length,sr=ts.reduce((a,t)=>a+t.R,0);return{n,w,wr:n?w/n*100:0,sr,avg:n?sr/n:0}}
 function hours(ts){const b={};for(const t of ts){const h=new Date(t.t).getHours(),k=Math.floor(h/3)*3;(b[k]=b[k]||{n:0,r:0}).n++;b[k].r+=t.R}
   return Object.entries(b).map(([k,v])=>({k:+k,...v})).filter(x=>x.n>=3).sort((a,b)=>a.r-b.r)}
 let view='live',state=null,audio=null,sel=null;
@@ -478,7 +478,7 @@ function resolveRec(rec,c){let sl=rec.sl0,mf=0,n=0,beOn=false;
     if(rec.be&&!beOn&&fav>=0.8*rec.risk){sl=rec.e+d*rec.cost;beOn=true}}
   return false}
 const sigTxt=(t,a)=>{const L=lot(Math.abs(t.e-t.sl0)),m=memory(),es=entryState(t,state?state.live.c:t.e);return `${es.go?'🟢 فوت هلأ':'⚠️ إشارة متأخرة، '+es.t}: ذهب ${dirTxt(t.dir)} @ ${f2(t.e)}\n🕐 طلعت الساعة ${tm(t.t)}${es.go?` · بتلحق تفوت لحد ${tm(t.t+ENTRY_MIN*60000)} إذا السعر لسا قريب`:` · ${es.d}`}\nوقف ${f2(t.sl0)} · هدف ${f2(t.tp)}\nاتفاق ${t.agree}/${AN.length}\n⏱ المدة: ${(d=>d?'عادةً حوالي '+durTxt(d.med)+'، ':'')(state&&durStats(state.r.trades))}وأقصى شي ${durTxt(S.exp)} (لحد ${tm(t.t+S.exp*60000)})${(q=>q!=null?`\n⭐ علامة الجودة (وسيم): ${q}/100`:'')(qScore(t.f))}\n📏 مازن: ${L.tooBig?'حتى أصغر لوت أكبر من '+S.risk+'% من حسابك، الأحسن تتركها':'الحجم المناسب '+L.lots+' لوت (مخاطرة '+S.risk+'% = '+L.money.toFixed(0)+'$)'}${m&&m.warnNow?'\n⚠️ '+m.warnNow:''}${a?`\n🧠 زياد (${a.conf||'?'}%): ${a.d==='approve'?'موافق':a.d==='reject'?'رافض':'ما رد'} — ${a.why}`:''}\n(تجريبي، مش نصيحة مالية)`};
-const outTxt=t=>`${t.R>0?'✅':t.out==='be'?'➖':'❌'} صفقة الذهب ${dirTxt(t.dir)} سكّرت (${outName(t.out)}) · ${t.R>0?'+':''}${t.R.toFixed(2)}R\n⏱ استمرت ${durTxt(mins(t))}`;
+const outTxt=t=>`${t.R>0.01?'✅':Math.abs(t.R)<=0.01||t.out==='be'?'➖':'❌'} صفقة الذهب ${dirTxt(t.dir)} سكّرت (${outName(t.out)}) · ${t.R>0?'+':''}${t.R.toFixed(2)}R\n⏱ استمرت ${durTxt(mins(t))}`;
 const outName=o=>o==='tp'?'الهدف':o==='sl'?'الوقف':o==='be'?'ماجد حماها على الدخول':o==='tx'?'ما تحركت، سكّرها ماجد بدري':'خلصت المدة';
 const mins=t=>Math.max(5,Math.round((t.xt-t.t)/60000));
 const durTxt=m=>m<60?m+' دقيقة':Math.floor(m/60)+' ساعة'+(m%60?' و'+(m%60)+' دقيقة':'');

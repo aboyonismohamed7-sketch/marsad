@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120711;
+window.GOLD_VER=2026120712;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -421,13 +421,14 @@ const durTxt=m=>m<60?m+' دقيقة':Math.floor(m/60)+' ساعة'+(m%60?' و'+(m
 function durStats(ts){if(!ts.length)return null;const a=ts.map(mins).sort((x,y)=>x-y),w=ts.filter(t=>t.R>0).map(mins),avg=x=>x.length?Math.round(x.reduce((p,q)=>p+q,0)/x.length):0;
   return{avg:avg(a),med:a[Math.floor(a.length/2)],win:avg(w),loss:avg(ts.filter(t=>t.R<=0).map(mins))}}
 
+let TN=0;const dbg=m=>{if(ENGINE&&TN<=2)elog('['+TN+'] '+m)};
 async function tick(){
-  let c5,c1;ERRS=[];
+  let c5,c1;ERRS=[];TN++;dbg('بدأ');
   if(BRIDGED&&(ENGINE||ISLOCAL))fetchT(ENGINE?`api/ping?engine=1&id=${EID}&v=${window.GOLD_VER}`:'api/ping',{},5000).then(r=>r.json()).then(j=>{if(ENGINE){LEADER=j.leader!==false;if(j.disk&&j.disk>window.GOLD_VER){location.reload();return}}const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
     if((j.bridge||0)<2026120706&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}}
-  try{c5=await kl('5m',4000);c1=await kl('1h',500)}
+  dbg('بجيب الأسعار');try{c5=await kl('5m',4000);dbg('وصل 5د');c1=await kl('1h',500)}
   catch(e){if(ENGINE)elog('ما في أسعار: '+[...new Set(ERRS)].slice(0,5).join(' · '));$('dot').className='dot';$('upd').textContent='ما في اتصال';
     const all=ERRS.length&&ERRS.every(x=>x.includes('محجوب'));
     $('hv').textContent=all?'المكان اللي فاتح فيه التطبيق مانع الإنترنت (زي معاينة Claude). افتحه من برنامج الجسر أو بـChrome.':'ما قدرت أوصل للأسعار: '+[...new Set(ERRS)].slice(0,4).join(' · ');return}
@@ -435,7 +436,7 @@ async function tick(){
     if(SRC.mt5&&!SRC.relay){try{INFO=await (await fetchT(SRC.b+'api/info')).json()}catch(e){INFO=null}
       if(Date.now()-extraAt>10*60000){extraAt=Date.now();for(const[k,f]of[['account',x=>ACC=x],['mytrades',x=>MY=x],['news',x=>NEWS=x]])try{f(await (await fetchT(SRC.b+'api/'+k,{},10000)).json())}catch(e){}}}
     const live=c5[c5.length-1],closed=c5.slice(0,-1);DAYS=Math.round(closed.length*5/1440);document.querySelectorAll('.days').forEach(x=>x.textContent=DAYS),hh=c1.filter(x=>x.ct<=Date.now());
-    const PR=prep(closed,hh),G=Gs(),r=sim(PR,G),r0=sim(PR,{});
+    dbg('وصل السعر من '+SRC.n+' ('+closed.length+' شمعة)');const PR=prep(closed,hh),G=Gs(),r=sim(PR,G),r0=sim(PR,{});dbg('خلص الحساب');
     const hist=LS.get('gold_h',{});for(const t of r.trades)hist[t.t]={dir:t.dir,e:t.e,sl0:t.sl0,tp:t.tp,x:t.x,xt:t.xt,out:t.out,R:t.R,t:t.t,agree:t.agree};LS.set('gold_h',hist);
     const seen=LS.get('gold_seen',null),fresh=seen===null,sn=seen||{},now=Date.now();
     state={PR,r,r0,live,hist,bt:r.trades,closes:closed.slice(-60).map(x=>x.c),c15:closed.filter((x,i)=>(closed.length-1-i)%3===0).map(x=>x.c),closed,hh};
@@ -447,6 +448,7 @@ async function tick(){
     for(const t of r.trades){if(!sn['c'+t.t]){sn['c'+t.t]=1;if(!fresh&&ACTOR()&&now-t.xt<20*60000&&!(AI[t.t]&&AI[t.t].d==='reject'&&S.veto))notify(outTxt(t))}}
     LS.set('gold_seen',sn);
     render();
+    dbg('خلص العرض، قائد: '+LEADER);
     if(ENGINE&&LEADER){const l=r.last,lb=r.lastBlk;
       if(lb&&!sn['b'+lb.t]&&now-lb.t<20*60000){sn['b'+lb.t]=1;LS.set('gold_seen',sn);elog(`الفريق اتفق على ${dirTxt(lb.dir)} بس انمنعت: ${lb.why}`)}
       if(r.open&&!sn['L'+r.open.t]){sn['L'+r.open.t]=1;LS.set('gold_seen',sn);elog(`صفقة ${dirTxt(r.open.dir)} @ ${f2(r.open.e)} (اتفاق ${r.open.agree}/${AN.length})`)}

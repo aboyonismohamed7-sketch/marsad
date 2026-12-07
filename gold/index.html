@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120715;
+window.GOLD_VER=2026120716;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -198,6 +198,11 @@ async function relayData(){if(RC&&Date.now()-RC.at<120000)return RC.d;if(Date.no
   const msgs=txt.trim().split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.attachment&&m.attachment.url);
   if(!msgs.length)throw new Error('no relay');const d=await (await fetchT(msgs[msgs.length-1].attachment.url,{cache:'no-store'},15000)).json();
   if(!d||Date.now()-d.t>14*60000)throw new Error('old');RC={at:Date.now(),d};return d}catch(e){RFAIL=Date.now();throw e}}
+/* سعر ميتاتريدر بيوصل كل كم دقيقة. بينهم بنكمّل من Binance بعد ما نصحح الفرق بين السعرين، عشان السعر يضل لايف */
+let GAP=null,APPROX=false;
+async function liveTail(rows){try{const j=await (await fetchT('https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=5m&limit=12',{},5000)).json(),b=bin(j);
+  const last=rows[rows.length-1],same=b.find(x=>x.t===last.t);if(same)GAP=last.c-same.c;if(GAP==null)return rows;
+  const add=b.filter(x=>x.t>last.t).map(x=>({t:x.t,o:x.o+GAP,h:x.h+GAP,l:x.l+GAP,c:x.c+GAP,v:x.v,ct:x.ct}));APPROX=add.length>0;if(add.length)rows=rows.concat(add);return rows}catch(e){return rows}}
 const relRows=(rows,ms)=>rows.map(x=>({t:x[0]*1000,o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],ct:x[0]*1000+ms-1}));
 const bin=j=>j.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[6]}));
 const SOURCES=[
@@ -211,7 +216,7 @@ const SOURCES=[
 async function kl(int,lim){
   const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
-    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live)){LIVE=d.live;LS.set('gold_live_pc',d.live)}const rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
+    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live)){LIVE=d.live;LS.set('gold_live_pc',d.live)}let rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;if(int==='5m')rows=await liveTail(rows);SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);
       if(!r.ok){ERRS.push(src.n+' '+r.status);continue}
@@ -436,7 +441,7 @@ let TN=0;const dbg=m=>{if(ENGINE&&TN<=2)elog('['+TN+'] '+m)};
 async function tick(){
   let c5,c1;ERRS=[];TN++;dbg('بدأ');
   if(BRIDGED&&(ENGINE||ISLOCAL))fetchT(ENGINE?`api/ping?engine=1&id=${EID}&v=${window.GOLD_VER}`:'api/ping',{},5000).then(r=>r.json()).then(j=>{if(ENGINE){LEADER=j.leader!==false;if(j.disk&&j.disk>window.GOLD_VER){location.reload();return}}const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
-    if((j.bridge||0)<2026120708&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
+    if((j.bridge||0)<2026120709&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else{try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}if(!ACTOR())try{const lv=await (await fetchT('api/live',{cache:'no-store'},5000)).json();if(Array.isArray(lv))LIVE=lv}catch(e){}}}
   dbg('بجيب الأسعار');try{c5=await kl('5m',4000);dbg('وصل 5د');c1=await kl('1h',500)}
@@ -470,7 +475,7 @@ async function tick(){
         elog(`نبض: السعر ${f2(live.c)} من ${SRC.n} · قوة الاتفاق ${Math.abs(l.score).toFixed(1)} من ${S.th} (${l.score>0?'شراء':l.score<0?'بيع':'محايد'}) · ${l.agree}/${AN.length} متفقين (لازم ${l.need}) · ${!S.gS||l.sessOK?'الوقت مسموح':'برا الوقت'} · ${!S.gV||l.volOK?'التذبذب مسموح':'التذبذب ممنوع'}${l.dayStop?' · وقف يومي':''} · صفقات المكتب بآخر ${DAYS} يوم: ${r.trades.length}`)}}
     if(ENGINE&&SOURCES.some(x=>x.mt5)){const was=LS.get('gold_src',null),now2=SRC.mt5?'mt5':'ex';
       if(was&&was!==now2)tg(now2==='mt5'?'✅ رجع السعر من ميتاتريدر 5.':`⚠️ ميتاتريدر 5 مش راد، فصار السعر من ${SRC.n} (PAXG) لحد ما يرجع.`);LS.set('gold_src',now2)}
-    $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?(SRC.relay?'MT5 عن بعد ':'MT5 ')+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
+    $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?(SRC.relay?(APPROX?'MT5 لايف ':'MT5 عن بعد '):'MT5 ')+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
   }catch(e){console.error(e);if(ENGINE)elog('خطأ بالحساب: '+e.message+' | '+String(e.stack||'').split('\n').slice(0,3).join(' / '));$('dot').className='dot';$('upd').textContent='في خطأ';$('hv').textContent='السعر وصل بس صار خطأ بالحساب: '+e.message}
 }
 

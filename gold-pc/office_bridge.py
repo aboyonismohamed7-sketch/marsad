@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120708
+BRIDGE_VER = 2026120709
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +31,8 @@ SYMBOL = None
 SETTINGS = os.path.join(HERE, "office_settings.json")
 AIFILE = os.path.join(HERE, "office_ai.json")
 LIVEFILE = os.path.join(HERE, "office_live.json")
+import threading as _th
+RELAY_NOW = _th.Event()  # لما تنفتح أو تسكر صفقة، بنبعت للتلفون فوراً
 LOG = os.path.join(HERE, "office.log")
 SECRET = ("tok", "chat", "gk")
 
@@ -193,6 +195,8 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json({"ok": True})
         if u.path.endswith("/api/live"):
             if self.local() and isinstance(body, list):
+                if body[-300:] != read_json(LIVEFILE, []):
+                    RELAY_NOW.set()
                 write_json(LIVEFILE, body[-300:])
             return self.send_json({"ok": True})
         if u.path.endswith("/api/log"):
@@ -317,8 +321,9 @@ def relay_loop():
             fails += 1
             if fails in (1, 10, 100):
                 log("ما قدرت أبعت السعر للتلفون:", e)
-        # القناة المجانية بتسمح بـ250 رسالة باليوم، فبنبعت كل 6 دقائق (240 باليوم)
-        time.sleep(360 if fails == 0 else 900)
+        # القناة المجانية بتسمح بـ250 رسالة باليوم: كل 7 دقائق (حوالي 205 باليوم)، وفوراً لما تتغير صفقة
+        RELAY_NOW.wait(420 if fails == 0 else 900)
+        RELAY_NOW.clear()
 
 
 def send_tg(text):

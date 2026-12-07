@@ -10,7 +10,8 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120702
+BRIDGE_VER = 2026120703
+RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -272,6 +273,30 @@ def update():
     return out
 
 
+def relay_loop():
+    """كل دقيقة: بيبعت شموع الذهب من ميتاتريدر لقناة خاصة، عشان تطبيق التلفون ياخدها من أي مكان."""
+    import urllib.request
+    fails = 0
+    while True:
+        try:
+            k5, k1 = klines("5m", 1200), klines("1h", 300)
+            if k5 and k1:
+                r = lambda rows: [[int(x[0] / 1000)] + [round(v, 2) for v in x[1:5]] + [int(x[5])] for x in rows]
+                body = json.dumps({"v": 1, "t": int(time.time() * 1000), "info": info(), "k5": r(k5), "k1": r(k1)},
+                                  separators=(",", ":")).encode()
+                req = urllib.request.Request(RELAY, data=body, method="PUT",
+                                             headers={"Filename": "gold.json", "Title": "gold", "X-Priority": "1"})
+                urllib.request.urlopen(req, timeout=30).read()
+                if fails:
+                    log("رجع إرسال السعر للتلفون ✅")
+                fails = 0
+        except Exception as e:
+            fails += 1
+            if fails in (1, 10, 100):
+                log("ما قدرت أبعت السعر للتلفون:", e)
+        time.sleep(60)
+
+
 def restart():
     exe = sys.executable
     w = os.path.join(os.path.dirname(exe), "pythonw.exe")
@@ -373,6 +398,7 @@ if __name__ == "__main__":
     import threading
     threading.Thread(target=lambda: (time.sleep(2), start_engine()), daemon=True).start()
     threading.Thread(target=watch_engine, daemon=True).start()
+    threading.Thread(target=relay_loop, daemon=True).start()
     if not hidden:
         try:
             os.startfile("http://localhost:%d" % PORT)

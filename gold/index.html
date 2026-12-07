@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120702;
+window.GOLD_VER=2026120703;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
     document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
@@ -187,9 +187,17 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 
 /* مصادر الأسعار: الجسر (ميتاتريدر 5) أول، وبعدين المنصات */
 let SRC=null,ERRS=[],INFO=null;
+const RELAY='https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa';let RC=null;
+async function relayData(){if(RC&&Date.now()-RC.at<30000)return RC.d;
+  const txt=await (await fetch(RELAY+'/json?poll=1&since=15m',{cache:'no-store'})).text();
+  const msgs=txt.trim().split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.attachment&&m.attachment.url);
+  if(!msgs.length)throw new Error('no relay');const d=await (await fetch(msgs[msgs.length-1].attachment.url,{cache:'no-store'})).json();
+  if(!d||Date.now()-d.t>6*60000)throw new Error('old');RC={at:Date.now(),d};return d}
+const relRows=(rows,ms)=>rows.map(x=>({t:x[0]*1000,o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],ct:x[0]*1000+ms-1}));
 const bin=j=>j.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[6]}));
 const SOURCES=[
  ...(S.bridge?[{n:'MT5',mt5:1,b:S.bridge.replace(/\/+$/,'')+'/',u:(i,l)=>`${S.bridge.replace(/\/+$/,'')}/api/klines?tf=${i}&n=${l}`,p:bin}]:location.protocol.startsWith('http')&&!location.hostname.endsWith('github.io')?[{n:'MT5',mt5:1,b:'',u:(i,l)=>`api/klines?tf=${i}&n=${l}`,p:bin}]:[]),
+ {n:'MT5 عن بعد',mt5:1,relay:1,u:()=>'',p:null},
  ...['api.binance.com','api1.binance.com','api3.binance.com','data-api.binance.vision'].map(h=>({n:'Binance',u:(i,l)=>`https://${h}/api/v3/klines?symbol=PAXGUSDT&interval=${i}&limit=${Math.min(l,1000)}`,p:bin})),
  {n:'Bybit',u:(i,l)=>`https://api.bybit.com/v5/market/kline?category=spot&symbol=PAXGUSDT&interval=${i==='5m'?5:60}&limit=${Math.min(l,1000)}`,p:(j,ms)=>j.result.list.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[0]+ms-1})).reverse()},
  {n:'OKX',u:i=>`https://www.okx.com/api/v5/market/candles?instId=PAXG-USDT&bar=${i==='5m'?'5m':'1H'}&limit=300`,p:(j,ms)=>j.data.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[0]+ms-1})).reverse()},
@@ -198,6 +206,7 @@ const SOURCES=[
 async function kl(int,lim){
   const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
+    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});const rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);
       if(!r.ok){ERRS.push(src.n+' '+r.status);continue}
@@ -391,7 +400,8 @@ function durStats(ts){if(!ts.length)return null;const a=ts.map(mins).sort((x,y)=
 
 async function tick(){
   let c5,c1;ERRS=[];
-  if(ENGINE&&BRIDGED)fetch('api/ping?engine=1').catch(()=>{});
+  if(ENGINE&&BRIDGED)fetch('api/ping?engine=1').then(r=>r.json()).then(j=>{const last=+(LS.get('gold_bupd',0));
+    if((j.bridge||0)<2026120703&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetch('index.html',{method:'HEAD',cache:'no-store'})).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetch('api/ai',{cache:'no-store'})).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}
@@ -399,7 +409,7 @@ async function tick(){
     const all=ERRS.length&&ERRS.every(x=>x.includes('محجوب'));
     $('hv').textContent=all?'المكان اللي فاتح فيه التطبيق مانع الإنترنت (زي معاينة Claude). افتحه من برنامج الجسر أو بـChrome.':'ما قدرت أوصل للأسعار: '+[...new Set(ERRS)].slice(0,4).join(' · ');return}
   try{
-    if(SRC.mt5){try{INFO=await (await fetch(SRC.b+'api/info')).json()}catch(e){INFO=null}
+    if(SRC.mt5&&!SRC.relay){try{INFO=await (await fetch(SRC.b+'api/info')).json()}catch(e){INFO=null}
       if(Date.now()-extraAt>10*60000){extraAt=Date.now();for(const[k,f]of[['account',x=>ACC=x],['mytrades',x=>MY=x],['news',x=>NEWS=x]])try{f(await (await fetch(SRC.b+'api/'+k)).json())}catch(e){}}}
     const live=c5[c5.length-1],closed=c5.slice(0,-1);DAYS=Math.round(closed.length*5/1440);document.querySelectorAll('.days').forEach(x=>x.textContent=DAYS),hh=c1.filter(x=>x.ct<=Date.now());
     const PR=prep(closed,hh),G=Gs(),r=sim(PR,G),r0=sim(PR,{});
@@ -416,7 +426,7 @@ async function tick(){
     render();
     if(ENGINE&&SOURCES.some(x=>x.mt5)){const was=LS.get('gold_src',null),now2=SRC.mt5?'mt5':'ex';
       if(was&&was!==now2)tg(now2==='mt5'?'✅ رجع السعر من ميتاتريدر 5.':`⚠️ ميتاتريدر 5 مش راد، فصار السعر من ${SRC.n} (PAXG) لحد ما يرجع.`);LS.set('gold_src',now2)}
-    $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?'MT5 '+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
+    $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?(SRC.relay?'MT5 عن بعد ':'MT5 ')+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
   }catch(e){console.error(e);$('dot').className='dot';$('upd').textContent='في خطأ';$('hv').textContent='السعر وصل بس صار خطأ بالحساب: '+e.message}
 }
 
@@ -673,7 +683,9 @@ async function doUpd(){const msg=$('updMsg');msg.textContent='عم بدوّر…
   try{localStorage.setItem('gold_code',u.code)}catch(e){msg.textContent='ما قدرت أحفظ التحديث.';return}
   msg.textContent='تحدّث ✅ عم بفتح النسخة الجديدة…';setTimeout(()=>location.reload(),800)}
 $('verNow').textContent=verTxt(window.GOLD_VER);$('upd2').onclick=doUpd;
-if(!ENGINE)setTimeout(async()=>{const u=await checkUpd();if(u&&u.v>window.GOLD_VER){$('verNew').textContent='في نسخة أحدث ('+verTxt(u.v)+')، اضغط الزر.';
+if(!ENGINE)setTimeout(async()=>{const u=await checkUpd();
+  if(u&&u.v>window.GOLD_VER&&!BRIDGED){try{localStorage.setItem('gold_code',u.code);location.reload();return}catch(e){}}
+  if(u&&u.v>window.GOLD_VER){$('verNew').textContent='في نسخة أحدث ('+verTxt(u.v)+')، اضغط الزر.';
   $('hv').insertAdjacentHTML('afterend','<span class="chip" style="pointer-events:auto;cursor:pointer;color:var(--gold)" id="updChip">⬆️ في تحديث جديد</span>');
   $('updChip').onclick=()=>{document.querySelector('.nav button[data-p=pSet]').click();$('upd2').scrollIntoView({block:'center'})}}},4000);
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x===b));

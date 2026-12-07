@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120706;
+window.GOLD_VER=2026120707;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
     document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
@@ -187,12 +187,14 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 
 /* مصادر الأسعار: الجسر (ميتاتريدر 5) أول، وبعدين المنصات */
 let SRC=null,ERRS=[],INFO=null;
+const fetchT=(u,o={},ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))};
+let RFAIL=0;
 const RELAY='https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa';let RC=null;
-async function relayData(){if(RC&&Date.now()-RC.at<30000)return RC.d;
-  const txt=await (await fetch(RELAY+'/json?poll=1&since=15m',{cache:'no-store'})).text();
+async function relayData(){if(RC&&Date.now()-RC.at<30000)return RC.d;if(Date.now()-RFAIL<5*60000)throw new Error('cool');try{
+  const txt=await (await fetchT(RELAY+'/json?poll=1&since=15m',{cache:'no-store'})).text();
   const msgs=txt.trim().split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.attachment&&m.attachment.url);
-  if(!msgs.length)throw new Error('no relay');const d=await (await fetch(msgs[msgs.length-1].attachment.url,{cache:'no-store'})).json();
-  if(!d||Date.now()-d.t>6*60000)throw new Error('old');RC={at:Date.now(),d};return d}
+  if(!msgs.length)throw new Error('no relay');const d=await (await fetchT(msgs[msgs.length-1].attachment.url,{cache:'no-store'},15000)).json();
+  if(!d||Date.now()-d.t>6*60000)throw new Error('old');RC={at:Date.now(),d};return d}catch(e){RFAIL=Date.now();throw e}}
 const relRows=(rows,ms)=>rows.map(x=>({t:x[0]*1000,o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],ct:x[0]*1000+ms-1}));
 const bin=j=>j.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[6]}));
 const SOURCES=[
@@ -355,7 +357,7 @@ const AI=LS.get('gold_ai',{});
 const ENGINE=new URLSearchParams(location.search).has('engine');let BRIDGED=false;
 let ENGINE_OK=true;const ISLOCAL=['localhost','127.0.0.1'].includes(location.hostname);
 const ACTOR=()=>ENGINE||!BRIDGED||(ISLOCAL&&!ENGINE_OK); /* إذا المكتب المخفي مش شغال، صفحة الكمبيوتر المفتوحة بتبعت بداله */ /* مين بيبعت الصفقات: المكتب المخفي على الكمبيوتر، أو التطبيق إذا شغال لحاله */
-async function pullSettings(){try{const r=await fetch('api/settings',{cache:'no-store'});if(!r.ok)return false;const j=await r.json();BRIDGED=true;
+async function pullSettings(){try{const r=await fetchT('api/settings',{cache:'no-store'},5000);if(!r.ok)return false;const j=await r.json();BRIDGED=true;
   if(j&&typeof j==='object'&&Object.keys(j).length){const st=S.start;Object.assign(S,j);if(!j.start)S.start=st;LS.set('gold_s',S)}return true}catch(e){return false}}
 function saveS(){LS.set('gold_s',S);if(BRIDGED&&!ENGINE)fetch('api/settings',{method:'POST',body:JSON.stringify(S)}).then(r=>{if(!r.ok)$('msg').textContent='انحفظ على هالجهاز بس. إعدادات المكتب بتتغير من الكمبيوتر.'}).catch(()=>{})}
 
@@ -367,8 +369,8 @@ function beep(){try{if(audio){const o=audio.createOscillator(),g=audio.createGai
 function notify(txt){beep();tg(txt)}
 
 async function gemini(prompt,json){
-  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key='+encodeURIComponent(S.gk),
-    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:json?{responseMimeType:'application/json'}:{}})});
+  const r=await fetchT('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key='+encodeURIComponent(S.gk),
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:json?{responseMimeType:'application/json'}:{}})},40000);
   if(!r.ok)throw new Error('Gemini '+r.status);const j=await r.json();return j.candidates[0].content.parts[0].text}
 function ctx(){const{r,closes,live,c15}=state,l=r.last,e15=ema(c15,20),r15=rsi(c15,14),last10=r.trades.slice(-10),m=memory();
   const nw=NEWS.filter(x=>{const d=new Date(x.date)-Date.now();return d>-3600e3&&d<6*3600e3}).map(x=>`${x.title} (${x.impact}) ${tm(new Date(x.date))}`);
@@ -416,15 +418,15 @@ async function tick(){
   let c5,c1;ERRS=[];
   if(BRIDGED&&(ENGINE||ISLOCAL))fetch(ENGINE?'api/ping?engine=1':'api/ping').then(r=>r.json()).then(j=>{const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
     if((j.bridge||0)<2026120704&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
-  if(ENGINE&&BRIDGED){try{const lm=(await fetch('index.html',{method:'HEAD',cache:'no-store'})).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
-  if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetch('api/ai',{cache:'no-store'})).json())}catch(e){}}
+  if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
+  if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}
   catch(e){$('dot').className='dot';$('upd').textContent='ما في اتصال';
     const all=ERRS.length&&ERRS.every(x=>x.includes('محجوب'));
     $('hv').textContent=all?'المكان اللي فاتح فيه التطبيق مانع الإنترنت (زي معاينة Claude). افتحه من برنامج الجسر أو بـChrome.':'ما قدرت أوصل للأسعار: '+[...new Set(ERRS)].slice(0,4).join(' · ');return}
   try{
-    if(SRC.mt5&&!SRC.relay){try{INFO=await (await fetch(SRC.b+'api/info')).json()}catch(e){INFO=null}
-      if(Date.now()-extraAt>10*60000){extraAt=Date.now();for(const[k,f]of[['account',x=>ACC=x],['mytrades',x=>MY=x],['news',x=>NEWS=x]])try{f(await (await fetch(SRC.b+'api/'+k)).json())}catch(e){}}}
+    if(SRC.mt5&&!SRC.relay){try{INFO=await (await fetchT(SRC.b+'api/info')).json()}catch(e){INFO=null}
+      if(Date.now()-extraAt>10*60000){extraAt=Date.now();for(const[k,f]of[['account',x=>ACC=x],['mytrades',x=>MY=x],['news',x=>NEWS=x]])try{f(await (await fetchT(SRC.b+'api/'+k,{},10000)).json())}catch(e){}}}
     const live=c5[c5.length-1],closed=c5.slice(0,-1);DAYS=Math.round(closed.length*5/1440);document.querySelectorAll('.days').forEach(x=>x.textContent=DAYS),hh=c1.filter(x=>x.ct<=Date.now());
     const PR=prep(closed,hh),G=Gs(),r=sim(PR,G),r0=sim(PR,{});
     const hist=LS.get('gold_h',{});for(const t of r.trades)hist[t.t]={dir:t.dir,e:t.e,sl0:t.sl0,tp:t.tp,x:t.x,xt:t.xt,out:t.out,R:t.R,t:t.t,agree:t.agree};LS.set('gold_h',hist);
@@ -687,7 +689,7 @@ function showSheet(id){const sh=$('sheet');let h='<button class="x" id="sx">✕<
 
 const RAW='https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/gold/index.html';
 const verTxt=v=>{const x=String(v);return x.slice(6,8)+'/'+x.slice(4,6)+' نسخة '+(+x.slice(8))};
-async function checkUpd(){try{const t=await (await fetch(RAW+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/window\.GOLD_VER=(\d+)/);
+async function checkUpd(){try{const t=await (await fetchT(RAW+'?t='+Date.now(),{cache:'no-store'},10000)).text(),m=t.match(/window\.GOLD_VER=(\d+)/);
   if(!m)return null;return{v:+m[1],code:t}}catch(e){return null}}
 async function doUpd(){const msg=$('updMsg');msg.textContent='عم بدوّر…';
   if(BRIDGED){if(!['localhost','127.0.0.1'].includes(location.hostname)){msg.textContent='التحديث على الكمبيوتر بيصير من الكمبيوتر نفسه. افتح المكتب عليه واضغط هالزر.';return}

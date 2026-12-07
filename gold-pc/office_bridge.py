@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120710
+BRIDGE_VER = 2026120711
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -87,13 +87,48 @@ def connect():
 TF = {"5m": (mt5.TIMEFRAME_M5, 300), "1h": (mt5.TIMEFRAME_H1, 3600)}
 
 
+USD = None
+
+
+def usd_symbol():
+    """رمز الدولار عند البروكر: مؤشر الدولار إذا موجود، وإلا EURUSD (بنقلبه)."""
+    global USD
+    if USD is not None:
+        return USD
+    names = [x.name for x in (mt5.symbols_get() or [])]
+    up = {n.upper(): n for n in names}
+    for key in ("DXY", "USDX", "DX", "USDINDEX"):
+        hit = [n for u, n in up.items() if u.startswith(key)]
+        if hit:
+            USD = (sorted(hit, key=len)[0], False)
+            break
+    else:
+        hit = [n for u, n in up.items() if u.startswith("EURUSD")]
+        USD = (sorted(hit, key=len)[0], True) if hit else ("", False)
+    if USD[0]:
+        mt5.symbol_select(USD[0], True)
+        log("رمز الدولار:", USD[0], "(مقلوب)" if USD[1] else "")
+    return USD
+
+
+def usd_rows(tf, n):
+    name, inv = usd_symbol()
+    if not name:
+        return None
+    code, sec = TF.get(tf, TF["5m"])
+    rates = mt5.copy_rates_from_pos(name, code, 0, max(50, min(n, 20000)))
+    if rates is None:
+        return None
+    return {"sym": name, "inv": inv, "rows": [[int(r["time"]), round(float(r["close"]), 6)] for r in rates]}
+
+
 def klines(tf, n):
     code, sec = TF.get(tf, TF["5m"])
-    rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 5000)))
+    rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 20000)))
     if rates is None:
         if not connect():
             return None
-        rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 5000)))
+        rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 20000)))
         if rates is None:
             return None
     out = []
@@ -239,6 +274,9 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json(d if d is not None else {"error": "mt5"}, 200 if d is not None else 503)
         if u.path.endswith("/api/info"):
             return self.send_json(info())
+        if u.path.endswith("/api/usd"):
+            d = usd_rows(q.get("tf", ["5m"])[0], int(q.get("n", ["2000"])[0]))
+            return self.send_json(d or {"sym": "", "rows": []})
         if u.path.endswith("/api/account"):
             return self.send_json(account())
         if u.path.endswith("/api/mytrades"):
@@ -394,12 +432,16 @@ def gist_loop():
             files = {}
             k5 = klines("5m", 40)
             if k5:
+                u = usd_rows("5m", 60) or {}
                 files["live.json"] = {"content": json.dumps({"t": int(time.time() * 1000), "info": info(), "k5": r(k5),
+                                                             "u5": u.get("rows", []), "uinv": u.get("inv", False),
                                                              "live": read_json(LIVEFILE, [])[-60:]}, separators=(",", ":"))}
             if time.time() - last_hist > 900:
                 h5, h1 = klines("5m", 1200), klines("1h", 300)
                 if h5 and h1:
-                    files["hist.json"] = {"content": json.dumps({"t": int(time.time() * 1000), "k5": r(h5), "k1": r(h1)}, separators=(",", ":"))}
+                    u = usd_rows("5m", 1200) or {}
+                    files["hist.json"] = {"content": json.dumps({"t": int(time.time() * 1000), "k5": r(h5), "k1": r(h1),
+                                                                 "u5": u.get("rows", []), "uinv": u.get("inv", False)}, separators=(",", ":"))}
             if files:
                 gh("PATCH", "/gists/" + gid, tok, {"files": files})
                 if "hist.json" in files:

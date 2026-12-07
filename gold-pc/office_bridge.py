@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120709
+BRIDGE_VER = 2026120710
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,8 +33,10 @@ AIFILE = os.path.join(HERE, "office_ai.json")
 LIVEFILE = os.path.join(HERE, "office_live.json")
 import threading as _th
 RELAY_NOW = _th.Event()  # لما تنفتح أو تسكر صفقة، بنبعت للتلفون فوراً
+GIST_NOW = _th.Event()
 LOG = os.path.join(HERE, "office.log")
-SECRET = ("tok", "chat", "gk")
+SECRET = ("tok", "chat", "gk", "ghtok")
+GIST_DESC = "gold-office-live"
 
 
 def log(*a):
@@ -197,6 +199,7 @@ class H(SimpleHTTPRequestHandler):
             if self.local() and isinstance(body, list):
                 if body[-300:] != read_json(LIVEFILE, []):
                     RELAY_NOW.set()
+                    GIST_NOW.set()
                 write_json(LIVEFILE, body[-300:])
             return self.send_json({"ok": True})
         if u.path.endswith("/api/log"):
@@ -353,6 +356,73 @@ def send_tg(text):
         return {"ok": False, "error": str(e)}
 
 
+def gh(method, path, tok, body=None):
+    import urllib.request
+    req = urllib.request.Request("https://api.github.com" + path, method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Authorization": "token " + tok, "Accept": "application/vnd.github+json",
+                                          "User-Agent": "gold-office", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def gist_loop():
+    """مزامنة لايف مع التلفون عن طريق GitHub: live.json كل دقيقة، وhist.json كل ربع ساعة."""
+    gid, last_hist, fails, ok_logged = None, 0, 0, False
+    while True:
+        try:
+            st = read_json(SETTINGS, {})
+            tok = (st.get("ghtok") or "").strip()
+            if not tok:
+                time.sleep(60)
+                continue
+            if not gid:
+                gid = st.get("gist_id")
+                if not gid:
+                    for g in gh("GET", "/gists?per_page=100", tok):
+                        if g.get("description") == GIST_DESC:
+                            gid = g["id"]
+                            break
+                if not gid:
+                    seed = json.dumps({"t": 0}).encode().decode()
+                    gid = gh("POST", "/gists", tok, {"description": GIST_DESC, "public": True,
+                                                     "files": {"live.json": {"content": seed}, "hist.json": {"content": seed}}})["id"]
+                    log("عملت قناة GitHub للتلفون ✅")
+                st["gist_id"] = gid
+                write_json(SETTINGS, st)
+            r = lambda rows: [[int(x[0] / 1000)] + [round(v, 2) for v in x[1:5]] + [int(x[5])] for x in rows]
+            files = {}
+            k5 = klines("5m", 40)
+            if k5:
+                files["live.json"] = {"content": json.dumps({"t": int(time.time() * 1000), "info": info(), "k5": r(k5),
+                                                             "live": read_json(LIVEFILE, [])[-60:]}, separators=(",", ":"))}
+            if time.time() - last_hist > 900:
+                h5, h1 = klines("5m", 1200), klines("1h", 300)
+                if h5 and h1:
+                    files["hist.json"] = {"content": json.dumps({"t": int(time.time() * 1000), "k5": r(h5), "k1": r(h1)}, separators=(",", ":"))}
+            if files:
+                gh("PATCH", "/gists/" + gid, tok, {"files": files})
+                if "hist.json" in files:
+                    last_hist = time.time()
+                if not ok_logged or fails:
+                    log("المزامنة مع التلفون عن طريق GitHub شغالة ✅")
+                    ok_logged = True
+                fails = 0
+        except Exception as e:
+            fails += 1
+            if fails in (1, 10, 100):
+                msg = str(e)
+                try:
+                    msg = e.read().decode()[:200]
+                except Exception:
+                    pass
+                log("مزامنة GitHub ما زبطت:", msg)
+            if fails >= 3:
+                gid = None
+        GIST_NOW.wait(60)
+        GIST_NOW.clear()
+
+
 def restart():
     exe = sys.executable
     w = os.path.join(os.path.dirname(exe), "pythonw.exe")
@@ -501,6 +571,7 @@ if __name__ == "__main__":
     threading.Thread(target=lambda: (time.sleep(2), start_engine()), daemon=True).start()
     threading.Thread(target=watch_engine, daemon=True).start()
     threading.Thread(target=relay_loop, daemon=True).start()
+    threading.Thread(target=gist_loop, daemon=True).start()
     if not hidden:
         try:
             os.startfile("http://localhost:%d" % PORT)

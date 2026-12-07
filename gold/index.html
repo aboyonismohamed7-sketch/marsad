@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120716;
+window.GOLD_VER=2026120717;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -120,6 +120,10 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
     <div class="mute">إذا فاتح التطبيق على التلفون، حط عنوان الكمبيوتر اللي بيطلع بشباك «شغل المكتب» (زي http://192.168.1.5:8765). إذا تركته فاضي أو الكمبيوتر مطفي، بياخد سعر PAXG من المنصات.</div>
     <label for="bridge">عنوان الكمبيوتر</label><input type="text" id="bridge" dir="ltr" placeholder="http://192.168.1.5:8765" autocomplete="off">
   </div>
+  <div class="card"><h2>ربط التلفون بالكمبيوتر عن طريق GitHub</h2>
+    <div class="mute">حط مفتاح GitHub (صلاحية gist بس) على الكمبيوتر، وبيصير التلفون يشوف السعر والصفقات لايف من أي مكان.</div>
+    <label for="ghtok">مفتاح GitHub</label><input type="password" id="ghtok" autocomplete="off" placeholder="ghp_...">
+  </div>
   <div class="card"><h2>زياد: محلل بعقل Gemini</h2>
     <div class="mute">حط مفتاحك المجاني من aistudio.google.com. زياد بيراجع كل صفقة قبل ما توصلك، وبيحكيلك رأيه.</div>
     <label for="gk">مفتاح Gemini</label><input type="password" id="gk" autocomplete="off" placeholder="AIza...">
@@ -203,10 +207,23 @@ let GAP=null,APPROX=false;
 async function liveTail(rows){try{const j=await (await fetchT('https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=5m&limit=12',{},5000)).json(),b=bin(j);
   const last=rows[rows.length-1],same=b.find(x=>x.t===last.t);if(same)GAP=last.c-same.c;if(GAP==null)return rows;
   const add=b.filter(x=>x.t>last.t).map(x=>({t:x.t,o:x.o+GAP,h:x.h+GAP,l:x.l+GAP,c:x.c+GAP,v:x.v,ct:x.ct}));APPROX=add.length>0;if(add.length)rows=rows.concat(add);return rows}catch(e){return rows}}
+/* مزامنة لايف عن طريق GitHub: الكمبيوتر بيحدّث live.json كل دقيقة */
+const GHU='aboyonismohamed7-sketch';let GHC={id:LS.get('gold_gist',null),hist:null,live:null,at:0,fail:0};
+async function ghData(){
+  if(Date.now()-GHC.fail<5*60000)throw new Error('cool');
+  try{if(GHC.live&&Date.now()-GHC.at<70000)return GHC;
+    if(!GHC.id){const l=await (await fetchT(`https://api.github.com/users/${GHU}/gists?per_page=50`,{cache:'no-cache'})).json();const g=Array.isArray(l)&&l.find(x=>x.description==='gold-office-live');if(!g)throw new Error('no gist');GHC.id=g.id;LS.set('gold_gist',g.id)}
+    const r=await fetchT(`https://api.github.com/gists/${GHC.id}`,{cache:'no-cache'},10000);if(!r.ok){if(r.status===404){GHC.id=null;LS.set('gold_gist',null)}throw new Error('gh '+r.status)}
+    const g=await r.json(),L=JSON.parse(g.files['live.json'].content),H=JSON.parse(g.files['hist.json'].content);
+    if(!L.t||Date.now()-L.t>5*60000||!H.k5)throw new Error('old');GHC.live=L;GHC.hist=H;GHC.at=Date.now();return GHC}
+  catch(e){GHC.fail=Date.now();throw e}}
+function ghRows(int,ms){const H=GHC.hist,L=GHC.live;let rows=relRows(int==='5m'?H.k5:H.k1,ms);
+  if(int==='5m'){const add=relRows(L.k5,ms),m={};for(const x of rows)m[x.t]=x;for(const x of add)m[x.t]=x;rows=Object.values(m).sort((a,b)=>a.t-b.t)}return rows}
 const relRows=(rows,ms)=>rows.map(x=>({t:x[0]*1000,o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],ct:x[0]*1000+ms-1}));
 const bin=j=>j.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[6]}));
 const SOURCES=[
  ...(S.bridge?[{n:'MT5',mt5:1,b:S.bridge.replace(/\/+$/,'')+'/',u:(i,l)=>`${S.bridge.replace(/\/+$/,'')}/api/klines?tf=${i}&n=${l}`,p:bin}]:location.protocol.startsWith('http')&&!location.hostname.endsWith('github.io')?[{n:'MT5',mt5:1,b:'',u:(i,l)=>`api/klines?tf=${i}&n=${l}`,p:bin}]:[]),
+ {n:'MT5 GitHub',mt5:1,relay:1,gh:1,u:()=>'',p:null},
  {n:'MT5 عن بعد',mt5:1,relay:1,u:()=>'',p:null},
  ...['api.binance.com','api1.binance.com','api3.binance.com','data-api.binance.vision'].map(h=>({n:'Binance',u:(i,l)=>`https://${h}/api/v3/klines?symbol=PAXGUSDT&interval=${i}&limit=${Math.min(l,1000)}`,p:bin})),
  {n:'Bybit',u:(i,l)=>`https://api.bybit.com/v5/market/kline?category=spot&symbol=PAXGUSDT&interval=${i==='5m'?5:60}&limit=${Math.min(l,1000)}`,p:(j,ms)=>j.result.list.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[0]+ms-1})).reverse()},
@@ -216,6 +233,7 @@ const SOURCES=[
 async function kl(int,lim){
   const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
+    if(src.gh){try{await ghData();INFO=Object.assign({},GHC.live.info||{});if(Array.isArray(GHC.live.live)){LIVE=GHC.live.live;LS.set('gold_live_pc',LIVE)}let rows=ghRows(int,ms);if(rows.length<80)throw 0;APPROX=false;SRC=src;return rows}catch(e){ERRS.push('GitHub: ما في')}continue}
     if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live)){LIVE=d.live;LS.set('gold_live_pc',d.live)}let rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;if(int==='5m')rows=await liveTail(rows);SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);
@@ -441,7 +459,7 @@ let TN=0;const dbg=m=>{if(ENGINE&&TN<=2)elog('['+TN+'] '+m)};
 async function tick(){
   let c5,c1;ERRS=[];TN++;dbg('بدأ');
   if(BRIDGED&&(ENGINE||ISLOCAL))fetchT(ENGINE?`api/ping?engine=1&id=${EID}&v=${window.GOLD_VER}`:'api/ping',{},5000).then(r=>r.json()).then(j=>{if(ENGINE){LEADER=j.leader!==false;if(j.disk&&j.disk>window.GOLD_VER){location.reload();return}}const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
-    if((j.bridge||0)<2026120709&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
+    if((j.bridge||0)<2026120710&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else{try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}if(!ACTOR())try{const lv=await (await fetchT('api/live',{cache:'no-store'},5000)).json();if(Array.isArray(lv))LIVE=lv}catch(e){}}}
   dbg('بجيب الأسعار');try{c5=await kl('5m',4000);dbg('وصل 5د');c1=await kl('1h',500)}
@@ -475,7 +493,7 @@ async function tick(){
         elog(`نبض: السعر ${f2(live.c)} من ${SRC.n} · قوة الاتفاق ${Math.abs(l.score).toFixed(1)} من ${S.th} (${l.score>0?'شراء':l.score<0?'بيع':'محايد'}) · ${l.agree}/${AN.length} متفقين (لازم ${l.need}) · ${!S.gS||l.sessOK?'الوقت مسموح':'برا الوقت'} · ${!S.gV||l.volOK?'التذبذب مسموح':'التذبذب ممنوع'}${l.dayStop?' · وقف يومي':''} · صفقات المكتب بآخر ${DAYS} يوم: ${r.trades.length}`)}}
     if(ENGINE&&SOURCES.some(x=>x.mt5)){const was=LS.get('gold_src',null),now2=SRC.mt5?'mt5':'ex';
       if(was&&was!==now2)tg(now2==='mt5'?'✅ رجع السعر من ميتاتريدر 5.':`⚠️ ميتاتريدر 5 مش راد، فصار السعر من ${SRC.n} (PAXG) لحد ما يرجع.`);LS.set('gold_src',now2)}
-    $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?(SRC.relay?(APPROX?'MT5 لايف ':'MT5 عن بعد '):'MT5 ')+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
+    $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?(SRC.gh?'MT5 لايف ':SRC.relay?(APPROX?'MT5 لايف ':'MT5 عن بعد '):'MT5 ')+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
   }catch(e){console.error(e);if(ENGINE)elog('خطأ بالحساب: '+e.message+' | '+String(e.stack||'').split('\n').slice(0,3).join(' / '));$('dot').className='dot';$('upd').textContent='في خطأ';$('hv').textContent='السعر وصل بس صار خطأ بالحساب: '+e.message}
 }
 
@@ -743,8 +761,8 @@ if(!ENGINE)setTimeout(async()=>{const u=await checkUpd();
   $('updChip').onclick=()=>{document.querySelector('.nav button[data-p=pSet]').click();$('upd2').scrollIntoView({block:'center'})}}},4000);
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x===b));
   ['office','pTeam','pSig','pSet'].forEach(p=>$(p).classList.toggle('show',p===b.dataset.p))});
-const F=['risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
-$('save').onclick=()=>{S.risk=+$('risk').value||1;S.bal=+$('bal').value||1000;TUNE=null;S.bridge=$('bridge').value.trim();SRC=null;S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();S.gk=$('gk').value.trim();S.th=+$('th').value||3;S.rr=+$('rr').value||1.5;S.exp=+$('exp').value||60;S.cost=+$('cost').value||0;
+const F=['ghtok','risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
+$('save').onclick=()=>{S.ghtok=$('ghtok').value.trim();S.risk=+$('risk').value||1;S.bal=+$('bal').value||1000;TUNE=null;S.bridge=$('bridge').value.trim();SRC=null;S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();S.gk=$('gk').value.trim();S.th=+$('th').value||3;S.rr=+$('rr').value||1.5;S.exp=+$('exp').value||60;S.cost=+$('cost').value||0;
   ['gS','gV','gB','gT','gN','gD','gP','veto'].forEach(k=>S[k]=$(k).checked);$('msg').textContent='انحفظ. عم بعيد الحساب…';saveS();tick()};
 $('test').onclick=async()=>{S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();$('msg').textContent='عم ببعث…';const ok=await tg('✅ مكتب الذهب متصل. رح توصلك الصفقات السريعة هون.',true);$('msg').textContent=ok?'انبعتت، شيّك تلجرام.':'ما زبط. تأكد من التوكن ورقم الشات، وإنك بعتت للبوت رسالة أول.'};
 $('alerts').onclick=async()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();await audio.resume()}catch(e){}beep();$('msg').textContent='تفعّل الصوت. خلّي الصفحة مفتوحة.'};

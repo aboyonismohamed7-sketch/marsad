@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120706
+BRIDGE_VER = 2026120707
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +30,7 @@ except ImportError:
 SYMBOL = None
 SETTINGS = os.path.join(HERE, "office_settings.json")
 AIFILE = os.path.join(HERE, "office_ai.json")
+LIVEFILE = os.path.join(HERE, "office_live.json")
 LOG = os.path.join(HERE, "office.log")
 SECRET = ("tok", "chat", "gk")
 
@@ -190,6 +191,10 @@ class H(SimpleHTTPRequestHandler):
             if self.local():
                 write_json(AIFILE, body)
             return self.send_json({"ok": True})
+        if u.path.endswith("/api/live"):
+            if self.local() and isinstance(body, list):
+                write_json(LIVEFILE, body[-300:])
+            return self.send_json({"ok": True})
         if u.path.endswith("/api/log"):
             if self.local() and body.get("msg"):
                 log("📋 " + str(body["msg"])[:400])
@@ -210,6 +215,8 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json(st)
         if u.path.endswith("/api/ai"):
             return self.send_json(read_json(AIFILE, {}))
+        if u.path.endswith("/api/live"):
+            return self.send_json(read_json(LIVEFILE, []))
         if u.path.endswith("/api/ping"):
             global LAST_PING
             out = {"ok": True, "bridge": BRIDGE_VER, "engine_alive": engine_alive()}
@@ -298,7 +305,7 @@ def relay_loop():
             k5, k1 = klines("5m", 1200), klines("1h", 300)
             if k5 and k1:
                 r = lambda rows: [[int(x[0] / 1000)] + [round(v, 2) for v in x[1:5]] + [int(x[5])] for x in rows]
-                body = json.dumps({"v": 1, "t": int(time.time() * 1000), "info": info(), "k5": r(k5), "k1": r(k1)},
+                body = json.dumps({"v": 1, "t": int(time.time() * 1000), "info": info(), "k5": r(k5), "k1": r(k1), "live": read_json(LIVEFILE, [])[-60:]},
                                   separators=(",", ":")).encode()
                 req = urllib.request.Request(RELAY, data=body, method="PUT",
                                              headers={"Filename": "gold.json", "Title": "gold", "X-Priority": "1"})

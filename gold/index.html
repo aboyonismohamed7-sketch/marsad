@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120712;
+window.GOLD_VER=2026120713;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -82,7 +82,7 @@ h2{font-size:19px;margin:0 0 10px}
   <div class="card"><h2>مازن: دروس من صفقاتك</h2><div id="memBox" class="mute"></div></div>
   <div class="card"><h2>هل الحراس بيفيدوا؟</h2><div class="mute" style="margin-bottom:8px">نفس الفريق ونفس آخر <span class="days">٣</span> أيام، مرة بدون حراس ومرة معهم.</div><div id="cmp"></div></div>
   <div class="card"><h2>النتائج</h2>
-    <div class="seg"><button id="sLive" class="on">من لما شغّلت التطبيق</button><button id="sBt">اختبار آخر <span class="days">٣</span> أيام</button></div>
+    <div class="seg"><button id="sLive" class="on">اللي انبعتتلك فعلاً</button><button id="sBt">حساب على آخر <span class="days">٣</span> أيام</button></div>
     <div class="stats" id="stats"></div><div class="mute" id="vst" style="margin-top:10px"></div></div>
   <div class="card"><h2>المحللين</h2><div id="team"></div></div>
   <div class="card"><h2>الحراس والمساعدين</h2><div id="guards"></div></div>
@@ -211,7 +211,7 @@ const SOURCES=[
 async function kl(int,lim){
   const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
-    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});const rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
+    if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live))LIVE=d.live;const rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);
       if(!r.ok){ERRS.push(src.n+' '+r.status);continue}
@@ -361,7 +361,7 @@ const AI=LS.get('gold_ai',{});
 const ENGINE=new URLSearchParams(location.search).has('engine');let BRIDGED=false;
 let ENGINE_OK=true;const ISLOCAL=['localhost','127.0.0.1'].includes(location.hostname);
 const EID=Math.random().toString(36).slice(2,10);let LEADER=true;
-const ACTOR=()=>(ENGINE&&LEADER)||!BRIDGED||(ISLOCAL&&!ENGINE&&!ENGINE_OK); /* إذا المكتب المخفي مش شغال، صفحة الكمبيوتر المفتوحة بتبعت بداله */ /* مين بيبعت الصفقات: المكتب المخفي على الكمبيوتر، أو التطبيق إذا شغال لحاله */
+const ACTOR=()=>!(SRC&&SRC.relay)&&((ENGINE&&LEADER)||!BRIDGED||(ISLOCAL&&!ENGINE&&!ENGINE_OK)); /* إذا السعر جاي من الكمبيوتر عن بعد، الكمبيوتر هو اللي بيبعت */ /* إذا المكتب المخفي مش شغال، صفحة الكمبيوتر المفتوحة بتبعت بداله */ /* مين بيبعت الصفقات: المكتب المخفي على الكمبيوتر، أو التطبيق إذا شغال لحاله */
 async function pullSettings(){try{const r=await fetchT('api/settings',{cache:'no-store'},5000);if(!r.ok)return false;const j=await r.json();BRIDGED=true;
   if(j&&typeof j==='object'&&Object.keys(j).length){const st=S.start;Object.assign(S,j);if(!j.start)S.start=st;LS.set('gold_s',S)}return true}catch(e){return false}}
 function saveS(){LS.set('gold_s',S);if(BRIDGED&&!ENGINE)fetch('api/settings',{method:'POST',body:JSON.stringify(S)}).then(r=>{if(!r.ok)$('msg').textContent='انحفظ على هالجهاز بس. إعدادات المكتب بتتغير من الكمبيوتر.'}).catch(()=>{})}
@@ -413,6 +413,17 @@ function empInfo(id){const s=state&&state.r.st[id];if(!s)return null;const o=s.o
 function empLine(id){const e=empInfo(id);if(!e)return'';const m=e.med?` · صفقاته عادةً بتاخد ${durTxt(e.med)}`:'';
   if(!e.o)return`ما عنده صفقة مفتوحة هلأ${m}`;
   return`صفقته هلأ: ${dirTxt(e.o.dir)} @ ${f2(e.o.e)} · ${e.es.icon} ${e.es.t} · صرلها ${durTxt(Math.max(1,e.es.age))} · بتسكر بأقصى حد ${e.end}${m}`}
+let LIVE=LS.get('gold_live',[]);
+function saveLive(){LIVE=LIVE.slice(-300);LS.set('gold_live',LIVE);if(ENGINE&&BRIDGED)fetchT('api/live',{method:'POST',body:JSON.stringify(LIVE)},5000).catch(()=>{})}
+function resolveRec(rec,c){let sl=rec.sl0,mf=0,n=0,beOn=false;
+  for(const k of c){if(k.ct<=rec.t)continue;n++;const d=rec.dir,fav=d>0?k.h-rec.e:rec.e-k.l;let x=null,out='';
+    if(d>0){if(k.l<=sl){x=sl;out=beOn?'be':'sl'}else if(k.h>=rec.tp){x=rec.tp;out='tp'}}else{if(k.h>=sl){x=sl;out=beOn?'be':'sl'}else if(k.l<=rec.tp){x=rec.tp;out='tp'}}
+    mf=Math.max(mf,fav);
+    if(x==null&&rec.tx&&n===3&&mf<0.3*rec.risk){x=k.c;out='tx'}
+    if(x==null&&n>=Math.round(rec.exp/5)){x=k.c;out='exp'}
+    if(x!=null){rec.x=x;rec.out=out;rec.xt=k.ct;rec.R=((x-rec.e)*d-rec.cost)/rec.risk;return true}
+    if(rec.be&&!beOn&&fav>=0.8*rec.risk){sl=rec.e+d*rec.cost;beOn=true}}
+  return false}
 const sigTxt=(t,a)=>{const L=lot(Math.abs(t.e-t.sl0)),m=memory(),es=entryState(t,state?state.live.c:t.e);return `${es.go?'🟢 فوت هلأ':'⚠️ إشارة متأخرة، '+es.t}: ذهب ${dirTxt(t.dir)} @ ${f2(t.e)}\n🕐 طلعت الساعة ${tm(t.t)}${es.go?` · بتلحق تفوت لحد ${tm(t.t+ENTRY_MIN*60000)} إذا السعر لسا قريب`:` · ${es.d}`}\nوقف ${f2(t.sl0)} · هدف ${f2(t.tp)}\nاتفاق ${t.agree}/${AN.length}\n⏱ المدة: ${(d=>d?'عادةً حوالي '+durTxt(d.med)+'، ':'')(state&&durStats(state.r.trades))}وأقصى شي ${durTxt(S.exp)} (لحد ${tm(t.t+S.exp*60000)})\n📏 مازن: ${L.tooBig?'حتى أصغر لوت أكبر من '+S.risk+'% من حسابك، الأحسن تتركها':'الحجم المناسب '+L.lots+' لوت (مخاطرة '+S.risk+'% = '+L.money.toFixed(0)+'$)'}${m&&m.warnNow?'\n⚠️ '+m.warnNow:''}${a?`\n🧠 زياد (${a.conf||'?'}%): ${a.d==='approve'?'موافق':a.d==='reject'?'رافض':'ما رد'} — ${a.why}`:''}\n(تجريبي، مش نصيحة مالية)`};
 const outTxt=t=>`${t.R>0?'✅':t.out==='be'?'➖':'❌'} صفقة الذهب ${dirTxt(t.dir)} سكّرت (${outName(t.out)}) · ${t.R>0?'+':''}${t.R.toFixed(2)}R\n⏱ استمرت ${durTxt(mins(t))}`;
 const outName=o=>o==='tp'?'الهدف':o==='sl'?'الوقف':o==='be'?'ماجد حماها على الدخول':o==='tx'?'ما تحركت، سكّرها ماجد بدري':'خلصت المدة';
@@ -425,9 +436,9 @@ let TN=0;const dbg=m=>{if(ENGINE&&TN<=2)elog('['+TN+'] '+m)};
 async function tick(){
   let c5,c1;ERRS=[];TN++;dbg('بدأ');
   if(BRIDGED&&(ENGINE||ISLOCAL))fetchT(ENGINE?`api/ping?engine=1&id=${EID}&v=${window.GOLD_VER}`:'api/ping',{},5000).then(r=>r.json()).then(j=>{if(ENGINE){LEADER=j.leader!==false;if(j.disk&&j.disk>window.GOLD_VER){location.reload();return}}const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
-    if((j.bridge||0)<2026120706&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
+    if((j.bridge||0)<2026120707&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
-  if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}}
+  if(BRIDGED){if(ENGINE)await pullSettings();else{try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}if(!ACTOR())try{const lv=await (await fetchT('api/live',{cache:'no-store'},5000)).json();if(Array.isArray(lv))LIVE=lv}catch(e){}}}
   dbg('بجيب الأسعار');try{c5=await kl('5m',4000);dbg('وصل 5د');c1=await kl('1h',500)}
   catch(e){if(ENGINE)elog('ما في أسعار: '+[...new Set(ERRS)].slice(0,5).join(' · '));$('dot').className='dot';$('upd').textContent='ما في اتصال';
     const all=ERRS.length&&ERRS.every(x=>x.includes('محجوب'));
@@ -442,10 +453,13 @@ async function tick(){
     state={PR,r,r0,live,hist,bt:r.trades,closes:closed.slice(-60).map(x=>x.c),c15:closed.filter((x,i)=>(closed.length-1-i)%3===0).map(x=>x.c),closed,hh};
     if(!TUNE||Date.now()-TUNE.at>30*60000)setTimeout(()=>{try{TUNE=tune(PR);LS.set('gold_tune',TUNE);render()}catch(e){console.error(e)}},50);
     if(r.open&&!sn['o'+r.open.t]){sn['o'+r.open.t]=1;LS.set('gold_seen',sn);
-      if(!fresh&&now-r.open.t<20*60000&&ACTOR()&&S.gP&&INFO&&INFO.spread>0.15*r.open.risk){tg(`⚠️ سلمى ما بعتتلك صفقة ${dirTxt(r.open.dir)} @ ${f2(r.open.e)} لأنه السبريد ${f2(INFO.spread)} عالي كثير على الوقف.`)}
-      else if(!fresh&&now-r.open.t<20*60000&&ACTOR()){const a=await aiReview(r.open);if(a){AI[r.open.t]=a;LS.set('gold_ai',AI);if(ENGINE)fetch('api/ai',{method:'POST',body:JSON.stringify(AI)}).catch(()=>{})}
-        if(a&&a.d==='reject'&&S.veto)tg(`🧠 زياد رفض صفقة ${dirTxt(r.open.dir)} @ ${f2(r.open.e)}: ${a.why}`);else notify(sigTxt(r.open,a))}}
-    for(const t of r.trades){if(!sn['c'+t.t]){sn['c'+t.t]=1;if(!fresh&&ACTOR()&&now-t.xt<20*60000&&!(AI[t.t]&&AI[t.t].d==='reject'&&S.veto))notify(outTxt(t))}}
+      if(!fresh&&now-r.open.t<20*60000&&ACTOR()){const o=r.open,rec={t:o.t,dir:o.dir,e:o.e,sl0:o.sl0,tp:o.tp,risk:o.risk,agree:o.agree,exp:S.exp,be:!!S.gB,tx:!!S.gT,cost:S.cost};
+        if(S.gP&&INFO&&INFO.spread>0.15*o.risk){rec.skip='السبريد عالي';tg(`⚠️ سلمى ما بعتتلك صفقة ${dirTxt(o.dir)} @ ${f2(o.e)} لأنه السبريد ${f2(INFO.spread)} عالي كثير على الوقف.`)}
+        else{const a=await aiReview(o);if(a){AI[o.t]=a;LS.set('gold_ai',AI);if(ENGINE)fetch('api/ai',{method:'POST',body:JSON.stringify(AI)}).catch(()=>{})}
+          if(a&&a.d==='reject'&&S.veto){rec.skip='زياد رفضها';tg(`🧠 زياد رفض صفقة ${dirTxt(o.dir)} @ ${f2(o.e)}: ${a.why}`)}else notify(sigTxt(o,a))}
+        LIVE.push(rec);saveLive()}}
+    /* الصفقات الحقيقية اللي انبعتت: بنتابعها على السعر نفسه لحد ما تسكر */
+    if(ACTOR()){let ch=0;for(const rec of LIVE)if(rec.x==null&&resolveRec(rec,closed)){ch=1;if(!rec.skip)notify(outTxt(rec))}if(ch)saveLive()}
     LS.set('gold_seen',sn);
     render();
     dbg('خلص العرض، قائد: '+LEADER);
@@ -507,15 +521,15 @@ function render(){
    <tr><td>عدد الصفقات</td><td class="num">${s0.n}</td><td class="num">${s1.n}</td></tr><tr><td>نسبة النجاح</td><td class="num">${s0.wr.toFixed(0)}%</td><td class="num">${s1.wr.toFixed(0)}%</td></tr>
    <tr><td>مجموع R</td><td class="num ${s0.sr>=0?'buy':'sell'}">${s0.sr.toFixed(1)}R</td><td class="num ${s1.sr>=0?'buy':'sell'}">${s1.sr.toFixed(1)}R</td></tr></table>
    <div class="small" style="margin-top:6px">${s1.sr>s0.sr?'الحراس حسّنوا النتيجة بهالفترة.':'الحراس ما حسّنوا النتيجة بهالفترة.'} ${DAYS} أيام فترة قصيرة، فلا تحكم عليها لحالها.</div>`;
-  const all=Object.values(hist).sort((a,b)=>b.t-a.t),lv=all.filter(t=>t.t>S.start),set=view==='live'?lv:r.trades,s=stats(set);
+  const lvAll=LIVE.filter(t=>!t.skip).slice().sort((a,b)=>b.t-a.t),lv=lvAll.filter(t=>t.x!=null),set=view==='live'?lv:r.trades,s=stats(set);
   $('stats').innerHTML=[['عدد الصفقات',s.n],['نسبة النجاح',s.wr.toFixed(0)+'%'],['مجموع R',(s.sr>0?'+':'')+s.sr.toFixed(1)+'R'],['متوسط الصفقة',(s.avg>0?'+':'')+s.avg.toFixed(2)+'R']]
     .map(([k,v],i)=>`<div class="st"><span class="mute">${k}</span><b class="num ${i>=2?(s.sr>=0?'buy':'sell'):''}">${v}</b></div>`).join('')
     +(d=>d?`<div class="st"><span class="mute">مدة الصفقة عادةً</span><b>${durTxt(d.med)}</b></div><div class="st"><span class="mute">الرابحة / الخاسرة</span><b style="font-size:18px">${durTxt(d.win)} / ${durTxt(d.loss)}</b></div>`:'')(durStats(set));
   $('vst').textContent=s.n<30?`لسا العدد قليل (${s.n}). بدك 300 صفقة على الأقل قبل ما تحكم.`:s.sr>0?'النتيجة موجبة بعد التكاليف. كمّل تجريبي لتتأكد إنها مش صدفة.':'النتيجة سالبة بعد التكاليف. بهالإعدادات النظام خسران.';
-  const list=(view==='live'?lv:r.trades.slice().reverse()).slice(0,25);
-  $('sigs').innerHTML=list.length?list.map(t=>{const a=AI[t.t];return`<div class="sig"><div class="h"><span><span class="tag ${t.dir>0?'b':'s'}">${dirTxt(t.dir)}</span> <span class="num">@ ${f2(t.e)}</span></span><b class="num ${t.R>0?'buy':'sell'}">${t.R>0?'+':''}${t.R.toFixed(2)}R</b></div>
-    <div class="small">${dt(t.t)} · ${outName(t.out)} · ⏱ ${durTxt(mins(t))} · اتفاق ${t.agree}/${AN.length} · خروج <span class="num">${f2(t.x)}</span>${a?' · زياد '+(a.d==='approve'?'وافق':a.d==='reject'?'رفض':'ما رد'):''}</div></div>`}).join('')
-    :view==='live'?`لسا ما في إشارات من لما شغّلت التطبيق. شوف "اختبار آخر ${DAYS} أيام" بقسم الفريق.`:'ما في إشارات بهالفترة.';
+  const list=(view==='live'?lvAll:r.trades.slice().reverse()).slice(0,25);
+  $('sigs').innerHTML=list.length?list.map(t=>{const a=AI[t.t];return`<div class="sig"><div class="h"><span><span class="tag ${t.dir>0?'b':'s'}">${dirTxt(t.dir)}</span> <span class="num">@ ${f2(t.e)}</span></span>${t.x==null?'<b style="color:var(--gold)">مفتوحة</b>':`<b class="num ${t.R>0?'buy':'sell'}">${t.R>0?'+':''}${t.R.toFixed(2)}R</b>`}</div>
+    <div class="small">${dt(t.t)} · ${t.x==null?'لسا مفتوحة':outName(t.out)+' · ⏱ '+durTxt(mins(t))} · اتفاق ${t.agree}/${AN.length} ${t.x==null?'':' · خروج <span class="num">'+f2(t.x)+'</span>'}${a?' · زياد '+(a.d==='approve'?'وافق':a.d==='reject'?'رفض':'ما رد'):''}</div></div>`}).join('')
+    :view==='live'?`لسا ما انبعتتلك ولا صفقة. هون بيبيّن بس الصفقات اللي انبعتت فعلاً على تلجرام. الحساب على الأيام الماضية بقسم الفريق.`:'ما في إشارات بهالفترة.';
   $('tuneTxt').textContent=gWhy('tune');$('tApply').hidden=!(TUNE&&TUNE.better);
   {const m=memory();$('memBox').innerHTML=esc(gWhy('mem'))+(m?`<table class="cmp" style="margin-top:8px"><tr><th>مدة الصفقة</th><th>عدد</th><th>صافي</th></tr>${m.dB.map(d=>`<tr><td>${d.k}</td><td class="num">${d.n}</td><td class="num ${d.net>=0?'buy':'sell'}">${d.net.toFixed(0)}$</td></tr>`).join('')}</table>`:'')}
   $('costNote').textContent=INFO&&INFO.spread!=null?`السبريد الحقيقي عند البروكر هلأ: ${f2(INFO.spread)}$`:'';

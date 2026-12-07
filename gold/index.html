@@ -185,7 +185,7 @@ const SOURCES=[
  {n:'Coinbase',u:i=>`https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=${i==='5m'?300:3600}`,p:(j,ms)=>j.map(x=>({t:x[0]*1000,o:+x[3],h:+x[2],l:+x[1],c:+x[4],v:+x[5],ct:x[0]*1000+ms-1})).reverse()},
  {n:'Kraken',u:i=>`https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval=${i==='5m'?5:60}`,p:(j,ms)=>{const k=Object.keys(j.result).find(x=>x!=='last');return j.result[k].map(x=>({t:x[0]*1000,o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[6],ct:x[0]*1000+ms-1}))}}];
 async function kl(int,lim){
-  const ms=int==='5m'?300000:3600000,list=SRC?[SRC,...SOURCES.filter(x=>x!==SRC)]:SOURCES;
+  const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);
@@ -402,6 +402,8 @@ async function tick(){
     for(const t of r.trades){if(!sn['c'+t.t]){sn['c'+t.t]=1;if(!fresh&&ACTOR()&&now-t.xt<20*60000&&!(AI[t.t]&&AI[t.t].d==='reject'&&S.veto))notify(outTxt(t))}}
     LS.set('gold_seen',sn);
     render();
+    if(ENGINE&&SOURCES.some(x=>x.mt5)){const was=LS.get('gold_src',null),now2=SRC.mt5?'mt5':'ex';
+      if(was&&was!==now2)tg(now2==='mt5'?'✅ رجع السعر من ميتاتريدر 5.':`⚠️ ميتاتريدر 5 مش راد، فصار السعر من ${SRC.n} (PAXG) لحد ما يرجع.`);LS.set('gold_src',now2)}
     $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?'MT5 '+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);
   }catch(e){console.error(e);$('dot').className='dot';$('upd').textContent='في خطأ';$('hv').textContent='السعر وصل بس صار خطأ بالحساب: '+e.message}
 }

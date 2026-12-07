@@ -380,6 +380,7 @@ function durStats(ts){if(!ts.length)return null;const a=ts.map(mins).sort((x,y)=
 
 async function tick(){
   let c5,c1;ERRS=[];
+  if(ENGINE&&BRIDGED){try{const lm=(await fetch('index.html',{method:'HEAD',cache:'no-store'})).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetch('api/ai',{cache:'no-store'})).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}
   catch(e){$('dot').className='dot';$('upd').textContent='ما في اتصال';

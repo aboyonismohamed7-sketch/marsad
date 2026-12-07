@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120713;
+window.GOLD_VER=2026120714;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -193,11 +193,11 @@ var elog=m=>{try{if(ENGINE&&BRIDGED)fetchT('api/log',{method:'POST',body:JSON.st
 const fetchT=(u,o={},ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))};
 let RFAIL=0;
 const RELAY='https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa';let RC=null;
-async function relayData(){if(RC&&Date.now()-RC.at<30000)return RC.d;if(Date.now()-RFAIL<5*60000)throw new Error('cool');try{
-  const txt=await (await fetchT(RELAY+'/json?poll=1&since=15m',{cache:'no-store'})).text();
+async function relayData(){if(RC&&Date.now()-RC.at<120000)return RC.d;if(Date.now()-RFAIL<5*60000)throw new Error('cool');try{
+  const txt=await (await fetchT(RELAY+'/json?poll=1&since=20m',{cache:'no-store'})).text();
   const msgs=txt.trim().split('\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch(e){return null}}).filter(m=>m&&m.attachment&&m.attachment.url);
   if(!msgs.length)throw new Error('no relay');const d=await (await fetchT(msgs[msgs.length-1].attachment.url,{cache:'no-store'},15000)).json();
-  if(!d||Date.now()-d.t>6*60000)throw new Error('old');RC={at:Date.now(),d};return d}catch(e){RFAIL=Date.now();throw e}}
+  if(!d||Date.now()-d.t>14*60000)throw new Error('old');RC={at:Date.now(),d};return d}catch(e){RFAIL=Date.now();throw e}}
 const relRows=(rows,ms)=>rows.map(x=>({t:x[0]*1000,o:x[1],h:x[2],l:x[3],c:x[4],v:x[5],ct:x[0]*1000+ms-1}));
 const bin=j=>j.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5],ct:+x[6]}));
 const SOURCES=[
@@ -436,7 +436,7 @@ let TN=0;const dbg=m=>{if(ENGINE&&TN<=2)elog('['+TN+'] '+m)};
 async function tick(){
   let c5,c1;ERRS=[];TN++;dbg('بدأ');
   if(BRIDGED&&(ENGINE||ISLOCAL))fetchT(ENGINE?`api/ping?engine=1&id=${EID}&v=${window.GOLD_VER}`:'api/ping',{},5000).then(r=>r.json()).then(j=>{if(ENGINE){LEADER=j.leader!==false;if(j.disk&&j.disk>window.GOLD_VER){location.reload();return}}const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
-    if((j.bridge||0)<2026120707&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
+    if((j.bridge||0)<2026120708&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else{try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}if(!ACTOR())try{const lv=await (await fetchT('api/live',{cache:'no-store'},5000)).json();if(Array.isArray(lv))LIVE=lv}catch(e){}}}
   dbg('بجيب الأسعار');try{c5=await kl('5m',4000);dbg('وصل 5د');c1=await kl('1h',500)}

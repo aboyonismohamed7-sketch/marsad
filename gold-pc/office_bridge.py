@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120707
+BRIDGE_VER = 2026120708
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -317,7 +317,8 @@ def relay_loop():
             fails += 1
             if fails in (1, 10, 100):
                 log("ما قدرت أبعت السعر للتلفون:", e)
-        time.sleep(60)
+        # القناة المجانية بتسمح بـ250 رسالة باليوم، فبنبعت كل 6 دقائق (240 باليوم)
+        time.sleep(360 if fails == 0 else 900)
 
 
 def send_tg(text):

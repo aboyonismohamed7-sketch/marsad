@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120719;
+window.GOLD_VER=2026120720;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -212,14 +212,17 @@ async function liveTail(rows){try{const j=await (await fetchT('https://api.binan
   const last=rows[rows.length-1],same=b.find(x=>x.t===last.t);if(same)GAP=last.c-same.c;if(GAP==null)return rows;
   const add=b.filter(x=>x.t>last.t).map(x=>({t:x.t,o:x.o+GAP,h:x.h+GAP,l:x.l+GAP,c:x.c+GAP,v:x.v,ct:x.ct}));APPROX=add.length>0;if(add.length)rows=rows.concat(add);return rows}catch(e){return rows}}
 /* مزامنة لايف عن طريق GitHub: الكمبيوتر بيحدّث live.json كل دقيقة */
-const GHU='aboyonismohamed7-sketch';let GHC={id:LS.get('gold_gist',null),hist:null,live:null,at:0,fail:0};
+const GHU='aboyonismohamed7-sketch';let GHC={id:LS.get('gold_gist',null)||'86069d6b74301cbea4b7907bafad3949',hist:null,live:null,at:0,hat:0,fail:0};
+/* بنقرأ الملفات الخام من GitHub (بدون حد للطلبات)، وبالحالات النادرة بنرجع على الـAPI */
+const ghRaw=f=>`https://gist.githubusercontent.com/${GHU}/${GHC.id}/raw/${f}?t=${Date.now()}`;
 async function ghData(){
-  if(Date.now()-GHC.fail<5*60000)throw new Error('cool');
-  try{if(GHC.live&&Date.now()-GHC.at<70000)return GHC;
-    if(!GHC.id){const l=await (await fetchT(`https://api.github.com/users/${GHU}/gists?per_page=50`,{cache:'no-cache'})).json();const g=Array.isArray(l)&&l.find(x=>x.description==='gold-office-live');if(!g)throw new Error('no gist');GHC.id=g.id;LS.set('gold_gist',g.id)}
-    const r=await fetchT(`https://api.github.com/gists/${GHC.id}`,{cache:'no-cache'},10000);if(!r.ok){if(r.status===404){GHC.id=null;LS.set('gold_gist',null)}throw new Error('gh '+r.status)}
-    const g=await r.json(),L=JSON.parse(g.files['live.json'].content),H=JSON.parse(g.files['hist.json'].content);
-    if(!L.t||Date.now()-L.t>5*60000||!H.k5)throw new Error('old');GHC.live=L;GHC.hist=H;GHC.at=Date.now();return GHC}
+  if(Date.now()-GHC.fail<2*60000)throw new Error('cool');
+  try{if(GHC.live&&Date.now()-GHC.at<55000)return GHC;
+    let L,H=GHC.hist;
+    try{L=await (await fetchT(ghRaw('live.json'),{cache:'no-store'},8000)).json();if(!H||Date.now()-GHC.hat>10*60000){H=await (await fetchT(ghRaw('hist.json'),{cache:'no-store'},15000)).json();GHC.hat=Date.now()}}
+    catch(e){const l=await (await fetchT(`https://api.github.com/users/${GHU}/gists?per_page=50`,{cache:'no-cache'})).json();const g=Array.isArray(l)&&l.find(x=>x.description==='gold-office-live');if(!g)throw e;
+      GHC.id=g.id;LS.set('gold_gist',g.id);const d=await (await fetchT(`https://api.github.com/gists/${g.id}`,{cache:'no-cache'},10000)).json();L=JSON.parse(d.files['live.json'].content);H=JSON.parse(d.files['hist.json'].content);GHC.hat=Date.now()}
+    if(!L.t||Date.now()-L.t>12*60000||!H||!H.k5)throw new Error('old');GHC.live=L;GHC.hist=H;GHC.at=Date.now();return GHC}
   catch(e){GHC.fail=Date.now();throw e}}
 function ghRows(int,ms){const H=GHC.hist,L=GHC.live;let rows=relRows(int==='5m'?H.k5:H.k1,ms);
   if(int==='5m'){const add=relRows(L.k5,ms),m={};for(const x of rows)m[x.t]=x;for(const x of add)m[x.t]=x;rows=Object.values(m).sort((a,b)=>a.t-b.t)}return rows}
@@ -237,7 +240,7 @@ const SOURCES=[
 async function kl(int,lim){
   const ms=int==='5m'?300000:3600000,mt=SOURCES.filter(x=>x.mt5),rest=SOURCES.filter(x=>!x.mt5),list=[...mt,...(SRC&&!SRC.mt5?[SRC,...rest.filter(x=>x!==SRC)]:rest)]; /* ميتاتريدر دايماً أول، وإذا وقف بيروح على Binance والباقي */
   for(const src of list){
-    if(src.gh){try{await ghData();INFO=Object.assign({},GHC.live.info||{});if(Array.isArray(GHC.live.live)){LIVE=GHC.live.live;LS.set('gold_live_pc',LIVE)}let rows=ghRows(int,ms);if(rows.length<80)throw 0;APPROX=false;SRC=src;return rows}catch(e){ERRS.push('GitHub: ما في')}continue}
+    if(src.gh){try{await ghData();INFO=Object.assign({},GHC.live.info||{});if(Array.isArray(GHC.live.live)){LIVE=GHC.live.live;LS.set('gold_live_pc',LIVE)}let rows=ghRows(int,ms);if(rows.length<80)throw 0;APPROX=false;if(int==='5m')rows=await liveTail(rows);SRC=src;return rows}catch(e){ERRS.push('GitHub: ما في')}continue}
     if(src.relay){try{const d=await relayData();INFO=Object.assign({},d.info||{});if(Array.isArray(d.live)){LIVE=d.live;LS.set('gold_live_pc',d.live)}let rows=relRows(int==='5m'?d.k5:d.k1,ms);if(rows.length<80)throw 0;if(int==='5m')rows=await liveTail(rows);SRC=src;return rows}catch(e){ERRS.push('MT5 عن بعد: ما في')}continue}
     try{const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),8000);
       const r=await fetch(src.u(int,lim),{signal:ctl.signal});clearTimeout(to);

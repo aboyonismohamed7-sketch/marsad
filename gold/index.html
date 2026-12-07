@@ -2,6 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<script>
+/* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
+window.GOLD_VER=2026120701;
+(function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
+  if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
+    document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>مكتب الذهب</title>
 <link rel="manifest" href="manifest.json">
@@ -132,6 +139,10 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
     <div class="small" id="costNote"></div>
     <div class="btns"><button class="pri" id="save">حفظ</button><button id="test">جرّب تلجرام</button><button id="alerts">تفعيل الصوت</button></div>
     <div class="mute" id="msg" style="margin-top:8px"></div></div>
+  <div class="card"><h2>التحديث</h2>
+    <div class="mute">النسخة اللي عندك: <b class="num" id="verNow"></b>. <span id="verNew"></span></div>
+    <div class="btns"><button class="pri" id="upd2">دوّر على تحديث وحدّث</button></div>
+    <div class="mute" id="updMsg" style="margin-top:8px"></div></div>
   <p class="mute">تداول تجريبي بدون مصاري، ومش نصيحة مالية. إذا فاتح التطبيق من برنامج الجسر، السعر من ميتاتريدر 5 (XAUUSD عند البروكر). غير هيك من PAXG، قريب من الذهب بس مش مطابق. الصفحة لازم تضل مفتوحة عشان تشتغل.</p>
 </div>
 
@@ -646,6 +657,24 @@ function showSheet(id){const sh=$('sheet');let h='<button class="x" id="sx">✕<
   const ask=$('ask');if(ask)ask.onclick=async()=>{sel=null;$('ans').textContent='زياد عم يفكر…';
     try{$('ans').textContent=await gemini(`إنت زياد، محلل ذهب حذر وصريح. ${ctx()}\nاحكي باللهجة الشامية ب3 جمل: شو وضع السوق هلأ على الصفقات السريعة، وشو بتنصح المكتب يعمل. لا تعطي وعود.`,false)}catch(e){$('ans').textContent='ما زبط: '+e.message}}}
 
+const RAW='https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/gold/index.html';
+const verTxt=v=>{const x=String(v);return x.slice(6,8)+'/'+x.slice(4,6)+' نسخة '+(+x.slice(8))};
+async function checkUpd(){try{const t=await (await fetch(RAW+'?t='+Date.now(),{cache:'no-store'})).text(),m=t.match(/window\.GOLD_VER=(\d+)/);
+  if(!m)return null;return{v:+m[1],code:t}}catch(e){return null}}
+async function doUpd(){const msg=$('updMsg');msg.textContent='عم بدوّر…';
+  if(BRIDGED){if(!['localhost','127.0.0.1'].includes(location.hostname)){msg.textContent='التحديث على الكمبيوتر بيصير من الكمبيوتر نفسه. افتح المكتب عليه واضغط هالزر.';return}
+    try{const j=await (await fetch('api/update',{method:'POST'})).json();
+      if(j.error){msg.textContent='ما زبط: '+j.error;return}
+      if(!j.updated){msg.textContent='عندك آخر نسخة ✅';return}
+      msg.textContent='تحدّث ✅ عم بفتح النسخة الجديدة…';setTimeout(()=>location.reload(),j.restart?8000:1500)}catch(e){msg.textContent='ما قدرت أوصل للجسر.'}return}
+  const u=await checkUpd();if(!u){msg.textContent='ما قدرت أوصل لـGitHub. تأكد من الإنترنت.';return}
+  if(u.v<=window.GOLD_VER){msg.textContent='عندك آخر نسخة ✅';return}
+  try{localStorage.setItem('gold_code',u.code)}catch(e){msg.textContent='ما قدرت أحفظ التحديث.';return}
+  msg.textContent='تحدّث ✅ عم بفتح النسخة الجديدة…';setTimeout(()=>location.reload(),800)}
+$('verNow').textContent=verTxt(window.GOLD_VER);$('upd2').onclick=doUpd;
+if(!ENGINE)setTimeout(async()=>{const u=await checkUpd();if(u&&u.v>window.GOLD_VER){$('verNew').textContent='في نسخة أحدث ('+verTxt(u.v)+')، اضغط الزر.';
+  $('hv').insertAdjacentHTML('afterend','<span class="chip" style="pointer-events:auto;cursor:pointer;color:var(--gold)" id="updChip">⬆️ في تحديث جديد</span>');
+  $('updChip').onclick=()=>{document.querySelector('.nav button[data-p=pSet]').click();$('upd2').scrollIntoView({block:'center'})}}},4000);
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x===b));
   ['office','pTeam','pSig','pSet'].forEach(p=>$(p).classList.toggle('show',p===b.dataset.p))});
 const F=['risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','veto'].forEach(k=>$(k).checked=!!S[k])};fill();

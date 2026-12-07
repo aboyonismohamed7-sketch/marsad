@@ -1,0 +1,353 @@
+# -*- coding: utf-8 -*-
+"""
+جسر مكتب الذهب: بياخد أسعار الذهب من ميتاتريدر 5 وبيفتح التطبيق على الكمبيوتر والتلفون.
+- بيقرأ بس الأسعار (ما بيفتح ولا بيسكّر صفقات).
+- على الكمبيوتر: http://localhost:8765
+- على التلفون (نفس شبكة الواي فاي): العنوان اللي بيطلع لما يشتغل.
+"""
+import atexit, json, os, socket, subprocess, sys, time
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+
+PORT = 8765
+BRIDGE_VER = 2026120701
+RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+try:
+    import MetaTrader5 as mt5
+except ImportError:
+    try:
+        with open(os.path.join(HERE, "office.log"), "a", encoding="utf-8") as f:
+            f.write("لازم تنزل مكتبة MetaTrader5:  py -3.13 -m pip install MetaTrader5\n")
+        print("لازم تنزل مكتبة MetaTrader5:  py -3.13 -m pip install MetaTrader5")
+        input("اضغط Enter للخروج")
+    except Exception:
+        pass
+    sys.exit(3)
+
+SYMBOL = None
+SETTINGS = os.path.join(HERE, "office_settings.json")
+AIFILE = os.path.join(HERE, "office_ai.json")
+LOG = os.path.join(HERE, "office.log")
+SECRET = ("tok", "chat", "gk")
+
+
+def log(*a):
+    msg = time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(str(x) for x in a)
+    try:
+        print(msg)
+    except Exception:
+        pass
+    try:
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write(msg + "\n")
+    except Exception:
+        pass
+
+
+def read_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def write_json(path, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def connect():
+    global SYMBOL
+    if not mt5.initialize():
+        log("ما قدرت أتصل بميتاتريدر 5. تأكد إنه مفتوح ومسجّل دخول.", mt5.last_error())
+        return False
+    if SYMBOL is None:
+        names = [s.name for s in (mt5.symbols_get("*XAU*") or [])] + [s.name for s in (mt5.symbols_get("*GOLD*") or [])]
+        pref = [n for n in names if n.upper().startswith("XAUUSD")] or [n for n in names if "USD" in n.upper()] or names
+        if not pref:
+            log("ما لقيت رمز الذهب عند البروكر.")
+            return False
+        SYMBOL = sorted(pref, key=len)[0]
+        mt5.symbol_select(SYMBOL, True)
+        log("رمز الذهب:", SYMBOL)
+    return True
+
+
+TF = {"5m": (mt5.TIMEFRAME_M5, 300), "1h": (mt5.TIMEFRAME_H1, 3600)}
+
+
+def klines(tf, n):
+    code, sec = TF.get(tf, TF["5m"])
+    rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 5000)))
+    if rates is None:
+        if not connect():
+            return None
+        rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 5000)))
+        if rates is None:
+            return None
+    out = []
+    for r in rates:
+        t = int(r["time"]) * 1000
+        out.append([t, float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"]), float(r["tick_volume"]), t + sec * 1000 - 1])
+    return out
+
+
+def info():
+    tk = mt5.symbol_info_tick(SYMBOL)
+    if tk is None:
+        return {"symbol": SYMBOL}
+    return {"symbol": SYMBOL, "bid": tk.bid, "ask": tk.ask, "spread": round(tk.ask - tk.bid, 3), "time": int(tk.time) * 1000}
+
+
+def account():
+    a = mt5.account_info()
+    si = mt5.symbol_info(SYMBOL)
+    if a is None or si is None:
+        return {}
+    return {"balance": a.balance, "equity": a.equity, "currency": a.currency, "demo": a.trade_mode == 0,
+            "tick_value": si.trade_tick_value, "tick_size": si.trade_tick_size,
+            "vol_min": si.volume_min, "vol_step": si.volume_step, "contract": si.trade_contract_size}
+
+
+def mytrades(days=120):
+    """صفقات الذهب المسكّرة من سجل ميتاتريدر (قراءة بس)."""
+    now = time.time()
+    deals = mt5.history_deals_get(now - days * 86400, now + 86400) or []
+    pos = {}
+    for d in deals:
+        if "XAU" not in d.symbol.upper() and "GOLD" not in d.symbol.upper():
+            continue
+        p = pos.setdefault(d.position_id, {"open": None, "close": None, "t0": None, "t1": None, "side": 0, "vol": 0.0, "net": 0.0, "magic": d.magic})
+        p["net"] += d.profit + d.commission + d.swap + getattr(d, "fee", 0.0)
+        if d.entry == 0:
+            p["open"], p["t0"], p["side"], p["vol"] = d.price, int(d.time) * 1000, (1 if d.type == 0 else -1), d.volume
+        elif d.entry in (1, 2, 3):
+            p["close"], p["t1"] = d.price, int(d.time) * 1000
+    return [p for p in pos.values() if p["t0"] and p["t1"]]
+
+
+NEWS = [os.path.join(HERE, "news.json"), r"D:\Meta Trader 5\news.json"]
+
+
+def news():
+    for f in NEWS:
+        try:
+            with open(f, encoding="utf-8") as fh:
+                raw = json.load(fh).get("raw", [])
+            return [x for x in raw if x.get("country") == "USD" and x.get("impact") in ("High", "Medium")]
+        except Exception:
+            continue
+    return []
+
+
+class H(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=HERE, **k)
+
+    def log_message(self, *a):
+        pass
+
+    def send_json(self, obj, code=200):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def local(self):
+        return self.client_address[0] in ("127.0.0.1", "::1")
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except Exception:
+            return self.send_json({"error": "bad json"}, 400)
+        if u.path.endswith("/api/settings"):
+            if not self.local():
+                return self.send_json({"error": "الإعدادات بتتغير من الكمبيوتر بس"}, 403)
+            write_json(SETTINGS, body)
+            return self.send_json({"ok": True})
+        if u.path.endswith("/api/update"):
+            if not self.local():
+                return self.send_json({"error": "التحديث من الكمبيوتر بس"}, 403)
+            try:
+                return self.send_json(update())
+            except Exception as e:
+                log("التحديث ما زبط:", e)
+                return self.send_json({"error": str(e)})
+        if u.path.endswith("/api/ai"):
+            if self.local():
+                write_json(AIFILE, body)
+            return self.send_json({"ok": True})
+        return self.send_json({"error": "?"}, 404)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = parse_qs(u.query)
+        if u.path.endswith("/api/settings"):
+            st = read_json(SETTINGS, {})
+            if not self.local():
+                st = {k: v for k, v in st.items() if k not in SECRET}
+            return self.send_json(st)
+        if u.path.endswith("/api/ai"):
+            return self.send_json(read_json(AIFILE, {}))
+        if u.path.endswith("/api/klines"):
+            d = klines(q.get("tf", ["5m"])[0], int(q.get("n", ["1000"])[0]))
+            return self.send_json(d if d is not None else {"error": "mt5"}, 200 if d is not None else 503)
+        if u.path.endswith("/api/info"):
+            return self.send_json(info())
+        if u.path.endswith("/api/account"):
+            return self.send_json(account())
+        if u.path.endswith("/api/mytrades"):
+            return self.send_json(mytrades())
+        if u.path.endswith("/api/news"):
+            return self.send_json(news())
+        if u.path in ("/", ""):
+            self.path = "/index.html"
+        return super().do_GET()
+
+
+def lan_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def fetch(path):
+    import urllib.request
+    req = urllib.request.Request(RAW + path + "?t=%d" % time.time(), headers={"Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read()
+
+
+def ver_of(data, key):
+    import re
+    m = re.search((key + r"\s*=\s*(\d+)").encode(), data)
+    return int(m.group(1)) if m else 0
+
+
+def update():
+    """بينزّل آخر نسخة من GitHub. بيحفظ نسخة احتياطية (.bak) قبل ما يبدّل."""
+    out = {"updated": False, "restart": False}
+    html = fetch("gold/index.html")
+    path = os.path.join(HERE, "index.html")
+    old = open(path, "rb").read() if os.path.exists(path) else b""
+    if ver_of(html, r"window\.GOLD_VER") > ver_of(old, r"window\.GOLD_VER"):
+        if b"</html>" not in html:
+            raise ValueError("الملف اللي نزل ناقص")
+        open(path + ".bak", "wb").write(old)
+        open(path, "wb").write(html)
+        out["updated"] = True
+        log("تحدّث التطبيق ✅")
+    py = fetch("gold-pc/office_bridge.py")
+    if ver_of(py, "BRIDGE_VER") > BRIDGE_VER:
+        compile(py, "office_bridge.py", "exec")
+        me = os.path.abspath(__file__)
+        open(me + ".bak", "wb").write(open(me, "rb").read())
+        open(me, "wb").write(py)
+        out["updated"] = out["restart"] = True
+        log("تحدّث الجسر ✅ عم بعيد تشغيله")
+        import threading
+        threading.Timer(1.5, restart).start()
+    return out
+
+
+def restart():
+    exe = sys.executable
+    w = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    if os.path.exists(w):
+        exe = w
+    try:
+        if ENGINE is not None and ENGINE.poll() is None:
+            ENGINE.terminate()
+    except Exception:
+        pass
+    subprocess.Popen([exe, os.path.abspath(__file__), "--hidden", "--wait"], cwd=HERE,
+                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    os._exit(0)
+
+
+ENGINE = None
+
+
+def find_browser():
+    pf = [os.environ.get(k, "") for k in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    names = [r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"]
+    for n in names:
+        for b in pf:
+            p = os.path.join(b, n)
+            if b and os.path.exists(p):
+                return p
+    return None
+
+
+def start_engine():
+    """بيشغّل المكتب مخفي (بدون شباك) عشان الموظفين يشتغلوا ويبعتوا الصفقات لحالهم."""
+    global ENGINE
+    br = find_browser()
+    if not br:
+        log("ما لقيت Edge أو Chrome. افتح http://localhost:%d بالمتصفح وخليه مفتوح." % PORT)
+        return
+    prof = os.path.join(HERE, "engine_profile")
+    ENGINE = subprocess.Popen([br, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                               "--user-data-dir=" + prof, "http://localhost:%d/?engine=1" % PORT],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    atexit.register(lambda: ENGINE and ENGINE.poll() is None and ENGINE.terminate())
+    log("الموظفين شغالين بالخلفية ✅")
+
+
+def watch_engine():
+    while True:
+        time.sleep(60)
+        if ENGINE is not None and ENGINE.poll() is not None:
+            log("المكتب المخفي وقف، عم بشغله من جديد")
+            start_engine()
+
+
+if __name__ == "__main__":
+    hidden = "--hidden" in sys.argv
+    if "--wait" in sys.argv:
+        time.sleep(5)
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
+    except OSError:
+        log("المكتب شغال أصلاً.")
+        if not hidden:
+            try:
+                os.startfile("http://localhost:%d" % PORT)
+            except Exception:
+                pass
+        sys.exit(0)
+    while not connect():
+        log("بحاول كمان 10 ثواني…")
+        time.sleep(10)
+    ip = lan_ip()
+    log("مكتب الذهب شغال ✅")
+    log("على الكمبيوتر:  http://localhost:%d" % PORT)
+    log("على التلفون (نفس الواي فاي):  http://%s:%d" % (ip, PORT))
+    log("الموظفين بيشتغلوا لحالهم وبيبعتولك الصفقات على تلجرام. إذا سكّرت هالشباك بيوقفوا.")
+    import threading
+    threading.Thread(target=lambda: (time.sleep(2), start_engine()), daemon=True).start()
+    threading.Thread(target=watch_engine, daemon=True).start()
+    if not hidden:
+        try:
+            os.startfile("http://localhost:%d" % PORT)
+        except Exception:
+            pass
+    srv.serve_forever()

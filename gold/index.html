@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120708;
+window.GOLD_VER=2026120709;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -275,7 +275,7 @@ function prep(c,h){
 function sim(PR,G,P,from,to){P=P||{th:S.th,rr:S.rr,exp:S.exp};
   const{c,n,C,H,L,at,med,VT}=PR,EXP=Math.round(P.exp/5),NA=AN.length,norm=6/NA,need=Math.max(3,Math.ceil(NA/4));
   const st={};AN.forEach(a=>{st[a.id]={act:0,vars:VT[a.id].map(()=>({n:0,w:0,sr:0,open:null,prev:0}))}});
-  const trades=[],blk={sess:0,vol:0,news:0,day:0};let off=null,prev=0,cool=0,last=null,beSaved=0,dk=-1,dR=0,ls=0,txN=0;
+  const trades=[],blk={sess:0,vol:0,news:0,day:0};let lastBlk=null,off=null,prev=0,cool=0,last=null,beSaved=0,dk=-1,dR=0,ls=0,txN=0;
   const wt=s=>s.n<5?1:Math.min(2,Math.max(0.3,1+s.sr/(s.n+10)*2));
   const mk=(o,dir,i,extra)=>{const risk=1.2*at[i],e=C[i];return Object.assign({o,dir,e,risk,sl:e-dir*risk,sl0:e-dir*risk,tp:e+dir*risk*P.rr,i,t:c[i].ct},extra)};
   const res=(t,i,be)=>{const d=t.dir;let ex=null,out='';
@@ -302,11 +302,12 @@ function sim(PR,G,P,from,to){P=P||{th:S.th,rr:S.rr,exp:S.exp};
     if(cool>0)cool--;
     else if(!off&&Math.abs(score)>=P.th&&Math.abs(prev)<P.th&&!(htf&&htf!==dir)&&agree>=need){
       const ct=c[i].ct,newsNear=G.nt&&G.nt.some(x=>Math.abs(x-ct)<30*60000);
-      if(G.sess&&!sessOK)blk.sess++;else if(G.vol&&!volOK)blk.vol++;else if(newsNear)blk.news++;else if(G.day&&(dR<=-2||ls>=3))blk.day++;else off=mk('office',dir,i,{score,agree})}
+      let why='';if(G.sess&&!sessOK){blk.sess++;why='رامي: برا الوقت'}else if(G.vol&&!volOK){blk.vol++;why='سلمى: السوق '+(ratio<0.7?'ميت':'مجنون')}else if(newsNear){blk.news++;why='رامي: في خبر قريب'}else if(G.day&&(dR<=-2||ls>=3)){blk.day++;why='الوقف اليومي'}else off=mk('office',dir,i,{score,agree});
+      if(why)lastBlk={t:c[i].ct,dir,why}}
     prev=score;last={v,score,htf,agree,need,sessOK,volOK,ratio,atr:at[i],i,dayStop:!!(G.day&&(dR<=-2||ls>=3)),dR,ls};
   }
   const out={};AN.forEach(a=>{const A=st[a.id];out[a.id]=Object.assign({},A.vars[A.act],{act:A.act,vars:A.vars})});
-  return{trades,open:off,st:out,last,wt,blk,beSaved,txN}}
+  return{trades,open:off,st:out,last,wt,blk,beSaved,txN,lastBlk}}
 
 function why(id,_,v){const PR=state&&state.PR,r=state&&state.r;if(!PR||!r)return'';const i=r.last.i,k=r.st[id].act,X=PR.X,C=PR.C[i],act=(AN.find(a=>a.id===id).vl||[])[k];
  const tail=v>0?'بيقول شراء.':v<0?'بيقول بيع.':'محايد هلأ.';
@@ -363,7 +364,9 @@ async function pullSettings(){try{const r=await fetchT('api/settings',{cache:'no
   if(j&&typeof j==='object'&&Object.keys(j).length){const st=S.start;Object.assign(S,j);if(!j.start)S.start=st;LS.set('gold_s',S)}return true}catch(e){return false}}
 function saveS(){LS.set('gold_s',S);if(BRIDGED&&!ENGINE)fetch('api/settings',{method:'POST',body:JSON.stringify(S)}).then(r=>{if(!r.ok)$('msg').textContent='انحفظ على هالجهاز بس. إعدادات المكتب بتتغير من الكمبيوتر.'}).catch(()=>{})}
 
-async function tg(text,force){if(!S.tok||!S.chat||(!force&&!ACTOR()))return false;
+async function tg(text,force){if(!force&&!ACTOR())return false;
+  if(BRIDGED&&(ENGINE||ISLOCAL)){try{const j=await (await fetchT('api/tg',{method:'POST',body:JSON.stringify({text})},25000)).json();return !!j.ok}catch(e){}}
+  if(!S.tok||!S.chat)return false;
   const u='https://api.telegram.org/bot'+S.tok+'/sendMessage?'+new URLSearchParams({chat_id:S.chat,text});
   try{const r=await fetch(u);return r.ok}catch(e){try{await fetch(u,{mode:'no-cors'});return true}catch(e2){return false}}}
 function beep(){try{if(audio){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.35)}}catch(e){}
@@ -408,6 +411,7 @@ function empInfo(id){const s=state&&state.r.st[id];if(!s)return null;const o=s.o
 function empLine(id){const e=empInfo(id);if(!e)return'';const m=e.med?` · صفقاته عادةً بتاخد ${durTxt(e.med)}`:'';
   if(!e.o)return`ما عنده صفقة مفتوحة هلأ${m}`;
   return`صفقته هلأ: ${dirTxt(e.o.dir)} @ ${f2(e.o.e)} · ${e.es.icon} ${e.es.t} · صرلها ${durTxt(Math.max(1,e.es.age))} · بتسكر بأقصى حد ${e.end}${m}`}
+const elog=m=>{if(ENGINE&&BRIDGED)fetchT('api/log',{method:'POST',body:JSON.stringify({msg:m})},5000).catch(()=>{})};
 const sigTxt=(t,a)=>{const L=lot(Math.abs(t.e-t.sl0)),m=memory(),es=entryState(t,state?state.live.c:t.e);return `${es.go?'🟢 فوت هلأ':'⚠️ إشارة متأخرة، '+es.t}: ذهب ${dirTxt(t.dir)} @ ${f2(t.e)}\n🕐 طلعت الساعة ${tm(t.t)}${es.go?` · بتلحق تفوت لحد ${tm(t.t+ENTRY_MIN*60000)} إذا السعر لسا قريب`:` · ${es.d}`}\nوقف ${f2(t.sl0)} · هدف ${f2(t.tp)}\nاتفاق ${t.agree}/${AN.length}\n⏱ المدة: ${(d=>d?'عادةً حوالي '+durTxt(d.med)+'، ':'')(state&&durStats(state.r.trades))}وأقصى شي ${durTxt(S.exp)} (لحد ${tm(t.t+S.exp*60000)})\n📏 مازن: ${L.tooBig?'حتى أصغر لوت أكبر من '+S.risk+'% من حسابك، الأحسن تتركها':'الحجم المناسب '+L.lots+' لوت (مخاطرة '+S.risk+'% = '+L.money.toFixed(0)+'$)'}${m&&m.warnNow?'\n⚠️ '+m.warnNow:''}${a?`\n🧠 زياد (${a.conf||'?'}%): ${a.d==='approve'?'موافق':a.d==='reject'?'رافض':'ما رد'} — ${a.why}`:''}\n(تجريبي، مش نصيحة مالية)`};
 const outTxt=t=>`${t.R>0?'✅':t.out==='be'?'➖':'❌'} صفقة الذهب ${dirTxt(t.dir)} سكّرت (${outName(t.out)}) · ${t.R>0?'+':''}${t.R.toFixed(2)}R\n⏱ استمرت ${durTxt(mins(t))}`;
 const outName=o=>o==='tp'?'الهدف':o==='sl'?'الوقف':o==='be'?'ماجد حماها على الدخول':o==='tx'?'ما تحركت، سكّرها ماجد بدري':'خلصت المدة';
@@ -419,7 +423,7 @@ function durStats(ts){if(!ts.length)return null;const a=ts.map(mins).sort((x,y)=
 async function tick(){
   let c5,c1;ERRS=[];
   if(BRIDGED&&(ENGINE||ISLOCAL))fetch(ENGINE?'api/ping?engine=1':'api/ping').then(r=>r.json()).then(j=>{const last=+(LS.get('gold_bupd',0));ENGINE_OK=ENGINE||!!j.engine_alive;
-    if((j.bridge||0)<2026120704&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
+    if((j.bridge||0)<2026120705&&Date.now()-last>30*60000){LS.set('gold_bupd',Date.now());fetch('api/update',{method:'POST'}).catch(()=>{})}}).catch(()=>{});
   if(ENGINE&&BRIDGED){try{const lm=(await fetchT('index.html',{method:'HEAD',cache:'no-store'},5000)).headers.get('Last-Modified');if(window.__lm&&lm&&lm!==window.__lm){location.reload();return}window.__lm=lm}catch(e){}}
   if(BRIDGED){if(ENGINE)await pullSettings();else try{Object.assign(AI,await (await fetchT('api/ai',{cache:'no-store'},5000)).json())}catch(e){}}
   try{c5=await kl('5m',4000);c1=await kl('1h',500)}
@@ -442,6 +446,11 @@ async function tick(){
     for(const t of r.trades){if(!sn['c'+t.t]){sn['c'+t.t]=1;if(!fresh&&ACTOR()&&now-t.xt<20*60000&&!(AI[t.t]&&AI[t.t].d==='reject'&&S.veto))notify(outTxt(t))}}
     LS.set('gold_seen',sn);
     render();
+    if(ENGINE){const l=r.last,lb=r.lastBlk;
+      if(lb&&!sn['b'+lb.t]&&now-lb.t<20*60000){sn['b'+lb.t]=1;LS.set('gold_seen',sn);elog(`الفريق اتفق على ${dirTxt(lb.dir)} بس انمنعت: ${lb.why}`)}
+      if(r.open&&!sn['L'+r.open.t]){sn['L'+r.open.t]=1;LS.set('gold_seen',sn);elog(`صفقة ${dirTxt(r.open.dir)} @ ${f2(r.open.e)} (اتفاق ${r.open.agree}/${AN.length})`)}
+      const hb=+(LS.get('gold_hb',0));if(now-hb>30*60000){LS.set('gold_hb',now);
+        elog(`نبض: السعر ${f2(live.c)} من ${SRC.n} · قوة الاتفاق ${Math.abs(l.score).toFixed(1)} من ${S.th} (${l.score>0?'شراء':l.score<0?'بيع':'محايد'}) · ${l.agree}/${AN.length} متفقين (لازم ${l.need}) · ${!S.gS||l.sessOK?'الوقت مسموح':'برا الوقت'} · ${!S.gV||l.volOK?'التذبذب مسموح':'التذبذب ممنوع'}${l.dayStop?' · وقف يومي':''} · صفقات المكتب بآخر ${DAYS} يوم: ${r.trades.length}`)}}
     if(ENGINE&&SOURCES.some(x=>x.mt5)){const was=LS.get('gold_src',null),now2=SRC.mt5?'mt5':'ex';
       if(was&&was!==now2)tg(now2==='mt5'?'✅ رجع السعر من ميتاتريدر 5.':`⚠️ ميتاتريدر 5 مش راد، فصار السعر من ${SRC.n} (PAXG) لحد ما يرجع.`);LS.set('gold_src',now2)}
     $('dot').className='dot ok';$('upd').textContent=(SRC.mt5?(SRC.relay?'MT5 عن بعد ':'MT5 ')+(INFO&&INFO.symbol||''):SRC.n)+' · '+tm(now);

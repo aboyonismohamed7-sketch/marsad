@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120704
+BRIDGE_VER = 2026120705
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -190,6 +190,14 @@ class H(SimpleHTTPRequestHandler):
             if self.local():
                 write_json(AIFILE, body)
             return self.send_json({"ok": True})
+        if u.path.endswith("/api/log"):
+            if self.local() and body.get("msg"):
+                log("📋 " + str(body["msg"])[:400])
+            return self.send_json({"ok": True})
+        if u.path.endswith("/api/tg"):
+            if not self.local():
+                return self.send_json({"error": "local only"}, 403)
+            return self.send_json(send_tg(str(body.get("text", ""))))
         return self.send_json({"error": "?"}, 404)
 
     def do_GET(self):
@@ -298,6 +306,33 @@ def relay_loop():
             if fails in (1, 10, 100):
                 log("ما قدرت أبعت السعر للتلفون:", e)
         time.sleep(60)
+
+
+def send_tg(text):
+    """بيبعت رسالة تلجرام من الكمبيوتر نفسه، وبيكتب بالسجل إذا وصلت ولا لأ."""
+    import urllib.request, urllib.parse, urllib.error
+    st = read_json(SETTINGS, {})
+    tok, chat = st.get("tok"), st.get("chat")
+    first = text.split("\n")[0][:80]
+    if not tok or not chat:
+        log("📨 ما انبعتت (ما في توكن أو رقم شات):", first)
+        return {"ok": False, "error": "no token"}
+    data = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode()
+    try:
+        with urllib.request.urlopen("https://api.telegram.org/bot%s/sendMessage" % tok, data=data, timeout=20) as r:
+            r.read()
+        log("📨 انبعتت على تلجرام ✅", first)
+        return {"ok": True}
+    except urllib.error.HTTPError as e:
+        try:
+            why = json.loads(e.read().decode()).get("description", "")
+        except Exception:
+            why = str(e)
+        log("📨 تلجرام رفض الرسالة ❌", why, "|", first)
+        return {"ok": False, "error": why}
+    except Exception as e:
+        log("📨 ما قدرت أوصل لتلجرام ❌", e)
+        return {"ok": False, "error": str(e)}
 
 
 def restart():

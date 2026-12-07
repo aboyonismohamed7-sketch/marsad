@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120707;
+window.GOLD_VER=2026120708;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
-  if(m&&+m[1]>window.GOLD_VER){window.__goldLoaded=1;document.write('<plaintext style="display:none">');
-    document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}}catch(e){}})();
+  if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
+  /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
+  if(ok!==v&&tries>=2){localStorage.removeItem('gold_code');localStorage.setItem('gold_bad',v);return}
+  localStorage.setItem('gold_try_'+v,tries+1);window.__goldLoaded=1;document.write('<plaintext style="display:none">');
+  document.addEventListener('DOMContentLoaded',function(){document.open();document.write(c);document.close()})}catch(e){}})();
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>مكتب الذهب</title>
@@ -148,7 +151,6 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
 
 <div class="nav"><button class="on" data-p="office">المبنى</button><button data-p="pTeam">الفريق</button><button data-p="pSig">الإشارات</button><button data-p="pSet">الإعدادات</button></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -703,7 +705,7 @@ async function doUpd(){const msg=$('updMsg');msg.textContent='عم بدوّر…
   msg.textContent='تحدّث ✅ عم بفتح النسخة الجديدة…';setTimeout(()=>location.reload(),800)}
 $('verNow').textContent=verTxt(window.GOLD_VER);$('upd2').onclick=doUpd;
 if(!ENGINE)setTimeout(async()=>{const u=await checkUpd();
-  if(u&&u.v>window.GOLD_VER&&!BRIDGED){try{localStorage.setItem('gold_code',u.code);location.reload();return}catch(e){}}
+  if(u&&u.v>window.GOLD_VER&&!BRIDGED&&localStorage.getItem('gold_bad')!==String(u.v)){try{localStorage.setItem('gold_code',u.code);location.reload();return}catch(e){}}
   if(u&&u.v>window.GOLD_VER){$('verNew').textContent='في نسخة أحدث ('+verTxt(u.v)+')، اضغط الزر.';
   $('hv').insertAdjacentHTML('afterend','<span class="chip" style="pointer-events:auto;cursor:pointer;color:var(--gold)" id="updChip">⬆️ في تحديث جديد</span>');
   $('updChip').onclick=()=>{document.querySelector('.nav button[data-p=pSet]').click();$('upd2').scrollIntoView({block:'center'})}}},4000);
@@ -719,7 +721,9 @@ $('tRun').onclick=()=>{if(!state)return;$('tuneTxt').textContent='عم يجرب 
 $('sLive').onclick=()=>{view='live';$('sLive').className='on';$('sBt').className='';state&&render()};
 $('sBt').onclick=()=>{view='bt';$('sBt').className='on';$('sLive').className='';state&&render()};
 (async()=>{if(await pullSettings())fill();
-  if(!ENGINE)try{W3=build3D()}catch(e){console.error(e)}
+  try{localStorage.setItem('gold_ok',String(window.GOLD_VER))}catch(e){}
+  if(!ENGINE){const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+    sc.onload=()=>{try{W3=build3D();state&&W3&&W3.update()}catch(e){console.error(e)}};sc.onerror=()=>{try{W3=build3D()}catch(e){}};document.head.appendChild(sc)}
   tick();setInterval(tick,60000)})();
 try{if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }

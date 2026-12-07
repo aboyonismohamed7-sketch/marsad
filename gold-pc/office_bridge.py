@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120711
+BRIDGE_VER = 2026120712
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -591,9 +591,20 @@ if __name__ == "__main__":
     hidden = "--hidden" in sys.argv
     if "--wait" in sys.argv:
         time.sleep(5)
-    try:
-        srv = Server(("0.0.0.0", PORT), H)
-    except OSError:
+    srv = None
+    for attempt in range(12):
+        try:
+            srv = Server(("0.0.0.0", PORT), H)
+            break
+        except OSError:
+            # يمكن نسخة ثانية شغالة، ويمكن المنفذ لسا مسكّر من شوي. بنتأكد قبل ما نطلع
+            try:
+                import urllib.request
+                urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % PORT, timeout=3).read()
+                break
+            except Exception:
+                time.sleep(5)
+    if srv is None:
         log("المكتب شغال أصلاً.")
         if not hidden:
             try:

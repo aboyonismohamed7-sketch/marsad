@@ -173,7 +173,8 @@ function createWindow() {
   // self-healing: if the office page crashes or freezes, bring it back by itself (memory is saved on disk/GitHub)
   let lastAlive = Date.now(), hungAt = 0, gotAlive = false;
   ipcMain.removeAllListeners('mhq:alive'); ipcMain.on('mhq:alive', () => { lastAlive = Date.now(); gotAlive = true; });
-  const revive = why => { try { console.log('revive', why); lastAlive = Date.now(); hungAt = 0; if (!win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (e) {} };
+  const revive = why => { try { console.log('revive', why); try { fs.appendFileSync(path.join(app.getPath('userData'), 'marsad-crash.log'), new Date().toISOString() + ' ' + why + '\n'); } catch (e2) {} lastAlive = Date.now(); hungAt = 0; if (!win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (e) {} };
+  app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU') setTimeout(() => revive('gpu ' + d.reason), 3000); });
   win.webContents.on('render-process-gone', (e, d) => setTimeout(() => revive('gone ' + (d && d.reason)), 3000));
   win.webContents.on('unresponsive', () => { hungAt = Date.now(); });
   win.webContents.on('responsive', () => { hungAt = 0; });

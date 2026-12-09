@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120723;
+window.GOLD_VER=2026120724;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -84,6 +84,7 @@ h2{font-size:19px;margin:0 0 10px}
   <div class="card"><h2>النتائج</h2>
     <div class="seg"><button id="sLive" class="on">اللي انبعتتلك فعلاً</button><button id="sBt">حساب على آخر <span class="days">٣</span> أيام</button></div>
     <div class="stats" id="stats"></div><div class="mute" id="vst" style="margin-top:10px"></div></div>
+  <div class="card"><h2>ترتيب الموظفين</h2><div class="mute" style="margin-bottom:6px">كل موظف لحاله، بأحسن طريقة عنده، على آخر <span class="days">٣</span> أيام. مرتبين حسب مجموع R.</div><div id="board"></div></div>
   <div class="card"><h2>المحللين</h2><div id="team"></div></div>
   <div class="card"><h2>الحراس والمساعدين</h2><div id="guards"></div></div>
 </div>
@@ -180,6 +181,9 @@ const AN=[
  {id:'round',n:'لينا',r:'الأرقام المستديرة',d:'الارتداد عن 3750 و3760 وهيك',vl:['كل 5$','كل 10$','كل 25$'],shirt:0x2a6a6a,skin:0xecc8aa,hair:0x6a4020,long:1},
  {id:'st',n:'باسل',r:'سوبرترند',d:'اتجاه السوبرترند',vl:['10/3','7/2','14/3.5'],shirt:0x8a2a2a,skin:0xa87048,hair:0x101010},
  {id:'usd',n:'نادر',r:'مراقب الدولار',d:'اتجاه الدولار من ميتاتريدر: الدولار طالع يعني بيع ذهب',vl:['9/21','5/13','20/50'],shirt:0x1f3f5f,skin:0xc49a72,hair:0x2a2a2a,beard:1},
+ {id:'rsi2',n:'سليم',r:'RSI-2 مع الترند',d:'بيشتري النزلة القوية القصيرة بالترند الطالع، وبيبيع الطلعة بالترند النازل',vl:['RSI2 تحت 10','RSI2 تحت 5','RSI2 تحت 15'],shirt:0x5a2a5a,skin:0xc8946c,hair:0x16120e},
+ {id:'sweep',n:'جاد',r:'صياد سحب السيولة',d:'السعر بيكسر قمة أو قاع وبيرجع بسرعة: بيدخل عكس الكسر',vl:['قمة/قاع 10','قمة/قاع 20','قمة/قاع 40'],shirt:0x2a5a5a,skin:0xb98a62,hair:0x0f0f0f,beard:1},
+ {id:'pull',n:'ميرا',r:'الرجوع للمتوسط',d:'بالترند، بتدخل لما السعر يلمس المتوسط ويرتد',vl:['متوسط 20','متوسط 34','متوسط 50'],shirt:0xa04a3a,skin:0xe8c4a4,hij:0x4a3a6a},
  {id:'sq',n:'مها',r:'ضغط وانفجار',d:'هدوء السوق وبعدين الانفجار',vl:['كيلتنر 1.5','كيلتنر 2','كيلتنر 1.25'],shirt:0x3a3a6a,skin:0xdcae8a,hij:0x5a2a2a}];
 const GD=[
  {id:'sess',n:'رامي',r:'حارس الوقت',d:'بيسمح بس وقت لندن ونيويورك (10:00–19:00 بتوقيت القدس)، وبيوقف بالويكند',shirt:0x7a2f2f,skin:0xc08a62,hair:0x1a1410},
@@ -309,6 +313,11 @@ function prep(c,h,U){
   X.st=[[10,3],[7,2],[14,3.5]];VT.st=X.st.map(([p,m])=>supert(c,atr(c,p),m));
   X.sq=[1.5,2,1.25];{const b=boll(C,20,2),e=E(20);VT.sq=X.sq.map(m=>{const q=per(i=>b.up[i]<e[i]+m*at[i]&&b.lo[i]>e[i]-m*at[i]?1:0);
     return hold(per(i=>{let w=0;for(let k=i-1;k>i-7;k--)if(q[k]){w=1;break}return w?(C[i]>b.up[i]?1:C[i]<b.lo[i]?-1:0):0}),4)})}
+  /* سليم، جاد، ميرا */
+  const htf100=i=>{const k=hix[i];if(k<4)return 0;const e=hE(100);return hC[k]>e[k]?1:hC[k]<e[k]?-1:0};
+  const r2=rsi(C,2);X.rsi2=[10,5,15];VT.rsi2=X.rsi2.map(t=>hold(per(i=>{const h=htf100(i);return h>0&&r2[i]<t?1:h<0&&r2[i]>100-t?-1:0}),3));X.r2=r2;
+  X.sweep=[10,20,40].map(p=>don(H,L,p));VT.sweep=X.sweep.map(d=>hold(per(i=>H[i]>d.h[i]&&C[i]<d.h[i]&&C[i]<O[i]?-1:L[i]<d.l[i]&&C[i]>d.l[i]&&C[i]>O[i]?1:0),3));
+  X.pull=[20,34,50];VT.pull=X.pull.map(p=>{const e=E(p);return hold(per(i=>{const h=htf100(i);return h>0&&L[i]<=e[i]&&C[i]>e[i]&&C[i]>O[i]?1:h<0&&H[i]>=e[i]&&C[i]<e[i]&&C[i]<O[i]?-1:0}),3)});
   /* نادر: الدولار. الذهب عادةً بيمشي عكسه */
   const D=new Array(n).fill(null);if(U&&U.rows&&U.rows.length>50){let j=0;const ur=U.rows;for(let i=0;i<n;i++){while(j+1<ur.length&&ur[j+1][0]*1000<=T[i])j++;if(ur[j][0]*1000<=T[i])D[i]=U.inv?-Math.log(ur[j][1]):Math.log(ur[j][1])}}
   const okD=D.filter(x=>x!=null).length>100;let fill=null;const Df=D.map(x=>x==null?fill:(fill=x));const first=Df.find(x=>x!=null);const Dz=Df.map(x=>x==null?first:x);
@@ -377,6 +386,9 @@ function why(id,_,v){const PR=state&&state.PR,r=state&&state.r;if(!PR||!r)return
  case'pd':{const p=X.pd;return`قمة أمس ${f2(p.pdh[i])}، قاع أمس ${f2(p.pdl[i])}${isNaN(p.asH[i])?'':`، نطاق آسيا ${f2(p.asL[i])}–${f2(p.asH[i])}`}. طريقته هلأ: ${act}. ${tail}`}
  case'round':{const s=X.round[k];return`أقرب رقم مستدير (${act}): ${Math.round(C/s)*s}. بيدخل لما السعر يرتد عنه. ${tail}`}
  case'st':return`سوبرترند (${act}) ${PR.VT.st[k][i]>0?'تحت السعر، الاتجاه طالع':'فوق السعر، الاتجاه نازل'}. ${tail}`;
+ case'rsi2':return`RSI-2 = ${X.r2[i].toFixed(0)}. بيشتري لما ينزل تحت ${X.rsi2[k]} والترند طالع، وبيبيع فوق ${100-X.rsi2[k]} والترند نازل. ${tail}`;
+ case'sweep':return`أعلى ${act.split(' ')[1]} شمعة ${f2(X.sweep[k].h[i])} وأدنى ${f2(X.sweep[k].l[i])}. بيستنى السعر يكسرهم ويرجع. ${tail}`;
+ case'pull':{const e=PR.E(X.pull[k])[i];return`متوسط ${X.pull[k]} = ${f2(e)} والسعر ${f2(C)}. بتدخل لما السعر يلمسه ويرتد مع الترند. ${tail}`}
  case'usd':return X.usdOK?`الدولار (${X.usdSym||''}) ${PR.VT.usd[k][i]<0?'طالع، وهاد عادةً بيضغط على الذهب':PR.VT.usd[k][i]>0?'نازل، وهاد عادةً بيساعد الذهب':'ما إله اتجاه واضح'}. ${tail}`:`ما عنده أسعار الدولار هلأ (بتوصله من ميتاتريدر بس). محايد.`;
  case'sq':return`بيستنى السوق يهدى (بولنجر جوا كيلتنر ${act})، وبيدخل مع الانفجار. ${tail}`}return tail}
 
@@ -605,6 +617,7 @@ function render(){
   $('sigs').innerHTML=list.length?list.map(t=>{const a=AI[t.t];return`<div class="sig"><div class="h"><span><span class="tag ${t.dir>0?'b':'s'}">${dirTxt(t.dir)}</span> <span class="num">@ ${f2(t.e)}</span></span>${t.x==null?'<b style="color:var(--gold)">مفتوحة</b>':`<b class="num ${t.R>0?'buy':'sell'}">${t.R>0?'+':''}${t.R.toFixed(2)}R</b>`}</div>
     <div class="small">${dt(t.t)} · ${t.x==null?'لسا مفتوحة':outName(t.out)+' · ⏱ '+durTxt(mins(t))} · اتفاق ${t.agree}/${AN.length} ${t.x==null?'':' · خروج <span class="num">'+f2(t.x)+'</span>'}${a?' · زياد '+(a.d==='approve'?'وافق':a.d==='reject'?'رفض':'ما رد'):''}</div></div>`}).join('')
     :view==='live'?`لسا ما انبعتتلك ولا صفقة. هون بيبيّن بس الصفقات اللي انبعتت فعلاً على تلجرام. الحساب على الأيام الماضية بقسم الفريق.`:'ما في إشارات بهالفترة.';
+  $('board').innerHTML=`<table class="cmp"><tr><th>الموظف</th><th>صفقات</th><th>نجاح</th><th>R</th></tr>${AN.map(a=>({a,s:r.st[a.id]})).sort((x,y)=>y.s.sr-x.s.sr).map(({a,s})=>`<tr><td>${a.n} <span class="small">${a.r}</span></td><td class="num">${s.n}</td><td class="num">${s.n?Math.round(s.w/s.n*100):0}%</td><td class="num ${s.sr>=0?'buy':'sell'}">${s.sr.toFixed(1)}</td></tr>`).join('')}</table>`;
   $('tuneTxt').textContent=gWhy('tune');$('tApply').hidden=!(TUNE&&TUNE.better);
   {const m=memory();$('memBox').innerHTML=esc(gWhy('mem'))+(m?`<table class="cmp" style="margin-top:8px"><tr><th>مدة الصفقة</th><th>عدد</th><th>صافي</th></tr>${m.dB.map(d=>`<tr><td>${d.k}</td><td class="num">${d.n}</td><td class="num ${d.net>=0?'buy':'sell'}">${d.net.toFixed(0)}$</td></tr>`).join('')}</table>`:'')}
   $('costNote').textContent=INFO&&INFO.spread!=null?`السبريد الحقيقي عند البروكر هلأ: ${f2(INFO.spread)}$`:'';
@@ -688,7 +701,7 @@ function build3D(){
     const LT=tex(512,160),lab=new T.Sprite(new T.SpriteMaterial({map:LT.t,depthTest:false,toneMapped:false}));lab.scale.set(1.15,.36,1);lab.position.set(0,1.95,.72);g.add(lab);
     people.push({o,p,MT,LT,ph:k*1.37,act:'type',until:0,cup});
   };
-  const DP=[];for(const z of[-8,-4.5,-1,2.5,6])for(const x of[-6,-2,2,6])DP.push([x,z]);DP.push([-7.3,-10.6],[7.3,-10.6],[-6,9]);
+  const DP=[];for(const z of[-8,-4.5,-1,2.5,6])for(const x of[-6,-2,2,6])DP.push([x,z]);DP.push([-7.3,-10.6],[7.3,-10.6],[-6,9],[-2.6,9],[2.6,9],[6,9]);
   ALL.forEach((o,k)=>desk(DP[k][0],DP[k][1],o,k));
   const mgr=person({id:'mgr',shirt:0x1d2b45,skin:0xc99a74,hair:0x8a8a8a,pants:0x1b1f2a});sc.add(mgr.g);mgr.g.traverse(m=>{if(m.isMesh)click.push(m)});
   box(.04,.12,.02,0xb83232,0,.5,-.115,mgr.sp);

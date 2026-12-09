@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120724;
+window.GOLD_VER=2026120725;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -116,6 +116,7 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
     <label class="ck"><input type="checkbox" id="gN"> رامي: بلاش تداول نص ساعة قبل وبعد أخبار الدولار القوية</label>
     <label class="ck"><input type="checkbox" id="gD"> وقف يومي: إذا المكتب خسر 2R أو 3 صفقات ورا بعض، بيوقف لبكرة</label>
     <label class="ck"><input type="checkbox" id="gQ"> وسيم: لا تبعتلي صفقة علامتها واطية (بس إذا أثبت إنه بيفيد)</label>
+    <label class="ck"><input type="checkbox" id="gW"> بس الموظفين الرابحين بيصوتوا (اللي خسرانين على 30 صفقة وأكثر بيسكتوا)</label>
     <label class="ck"><input type="checkbox" id="gH"> هدى الصارمة: بس مع اتجاه الساعة ومع متوسط 50، ولا صفقة عكس الترند</label>
     <label class="ck"><input type="checkbox" id="gX"> سكّر نص الصفقة على 1R وخلّي الباقي يلحق لـ2R</label>
     <label class="ck"><input type="checkbox" id="gP"> سلمى: لا تبعتلي صفقة إذا السبريد أكبر من 15% من الوقف</label>
@@ -164,7 +165,7 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
 {
 const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const S=Object.assign({risk:1,bal:1000,bridge:'',tok:'',chat:'',gk:'',veto:false,th:3,rr:1.5,exp:60,cost:0.4,gS:true,gV:true,gB:true,gT:true,gN:true,gD:true,gP:true,gQ:true,gX:false,gH:false,slm:1.2,start:Date.now()},LS.get('gold_s',{}));
+const S=Object.assign({risk:1,bal:1000,bridge:'',tok:'',chat:'',gk:'',veto:false,th:3,rr:1.5,exp:60,cost:0.4,gS:true,gV:true,gB:true,gT:true,gN:true,gD:true,gP:true,gQ:true,gX:false,gH:false,gW:false,slm:1.2,start:Date.now()},LS.get('gold_s',{}));
 if(!LS.get('gold_s',null))LS.set('gold_s',S);
 const AN=[
  {id:'trend',n:'سامي',r:'متابع الاتجاه',d:'تقاطع متوسطين',vl:['9/21','5/13','20/50'],shirt:0x2f6db5,skin:0xc99a74,hair:0x1d1a17},
@@ -333,7 +334,7 @@ function confCal(c){const ts=(state&&state.r.trades||[]).filter(t=>t.f);if(c==nu
   const g=ts.filter(t=>{const x=confOf(t.f);return x>=lo&&x<hi});if(g.length<5)return null;const st=stats(g);return{n:g.length,wr:Math.round(st.wr),avg:st.avg,lo,hi}}
 const confTxt=(c,cal)=>c==null?'':`${c}%${cal?` · بالماضي الصفقات اللي ثقتها ${cal.lo}–${Math.min(cal.hi,100)}% ربحت ${cal.wr}% منها (معدل ${cal.avg>=0?'+':''}${cal.avg.toFixed(2)}R على ${cal.n} صفقة)`:''}`;
 function sim(PR,G,P,from,to){P=P||{th:S.th,rr:S.rr,exp:S.exp,slm:S.slm||1.2};const e50=PR.E(50);
-  const{c,n,C,H,L,at,med,VT}=PR,EXP=Math.round(P.exp/5),NA=AN.length,norm=6/NA,need=Math.max(3,Math.ceil(NA/4));
+  const{c,n,C,H,L,at,med,VT}=PR,EXP=Math.round(P.exp/5),NA=AN.length;let need=Math.max(3,Math.ceil(NA/4));
   const st={};AN.forEach(a=>{st[a.id]={act:0,vars:VT[a.id].map(()=>({n:0,w:0,sr:0,open:null,prev:0}))}});
   const trades=[],blk={sess:0,vol:0,news:0,day:0};let lastBlk=null,off=null,prev=0,cool=0,last=null,beSaved=0,dk=-1,dR=0,ls=0,txN=0;
   const wt=s=>s.n<5?1:Math.min(2,Math.max(0.3,1+s.sr/(s.n+10)*2));
@@ -352,13 +353,14 @@ function sim(PR,G,P,from,to){P=P||{th:S.th,rr:S.rr,exp:S.exp,slm:S.slm||1.2};con
   for(let i=Math.max(120,from||0);i<end;i++){
     const dkey=Math.floor(c[i].ct/864e5);if(dkey!==dk){dk=dkey;dR=0;ls=0}
     if(off&&res(off,i,G.be)){if(off.out==='be')beSaved++;if(off.out==='tx')txN++;dR+=off.R;ls=off.R<0?ls+1:0;trades.push(off);off=null;cool=2}
-    const v={};let score=0;
+    const v={};let score=0,sw=0,nact=0;
     for(const a of AN){const A=st[a.id];let best=0,bs=-Infinity;
       A.vars.forEach((s,k)=>{if(s.open&&res(s.open,i,false)){s.n++;s.sr+=s.open.R;if(s.open.R>0)s.w++;(s.ds=s.ds||[]).push(Math.max(5,Math.round((s.open.xt-s.open.t)/60000)));if(s.ds.length>60)s.ds.shift();s.open=null}
         const q=s.sr/(s.n+5);if(q>bs+1e-9){bs=q;best=k}
         const vv=VT[a.id][k][i];if(vv&&vv!==s.prev&&!s.open)s.open=mk(a.id,vv,i);s.prev=vv});
-      A.act=best;v[a.id]=VT[a.id][best][i];score+=wt(A.vars[best])*v[a.id]*norm}
-    const htf=v.htf,dir=Math.sign(score),agree=AN.filter(a=>v[a.id]===dir).length;
+      A.act=best;v[a.id]=VT[a.id][best][i];const w=(G.win&&A.vars[best].n>=30&&A.vars[best].sr<0)?0:wt(A.vars[best]);A.w=w;score+=w*v[a.id];sw+=w;if(w>0)nact++}
+    score=sw>0?score*6/sw:0;need=Math.max(3,Math.ceil(nact/4));
+    const htf=v.htf,dir=Math.sign(score),agree=AN.filter(a=>st[a.id].w>0&&v[a.id]===dir).length;
     const sessOK=PR.sess[i],ratio=med[i]?at[i]/med[i]:1,volOK=ratio>=0.7&&ratio<=2.5;
     if(cool>0)cool--;
     else if(!off&&Math.abs(score)>=P.th&&Math.abs(prev)<P.th&&!(htf&&htf!==dir)&&agree>=need&&!(G.strict&&(htf!==dir||Math.sign(C[i]-e50[i])!==dir))){
@@ -392,7 +394,7 @@ function why(id,_,v){const PR=state&&state.PR,r=state&&state.r;if(!PR||!r)return
  case'usd':return X.usdOK?`الدولار (${X.usdSym||''}) ${PR.VT.usd[k][i]<0?'طالع، وهاد عادةً بيضغط على الذهب':PR.VT.usd[k][i]>0?'نازل، وهاد عادةً بيساعد الذهب':'ما إله اتجاه واضح'}. ${tail}`:`ما عنده أسعار الدولار هلأ (بتوصله من ميتاتريدر بس). محايد.`;
  case'sq':return`بيستنى السوق يهدى (بولنجر جوا كيلتنر ${act})، وبيدخل مع الانفجار. ${tail}`}return tail}
 
-const Gs=()=>({strict:S.gH,part:S.gX,sess:S.gS,vol:S.gV,be:S.gB,tx:S.gT,day:S.gD,nt:S.gN?NEWS.filter(x=>x.impact==='High').map(x=>+new Date(x.date)).filter(x=>x>0):[]});
+const Gs=()=>({win:S.gW,strict:S.gH,part:S.gX,sess:S.gS,vol:S.gV,be:S.gB,tx:S.gT,day:S.gD,nt:S.gN?NEWS.filter(x=>x.impact==='High').map(x=>+new Date(x.date)).filter(x=>x>0):[]});
 let QM=null;
 /* وسيم: انحدار لوجستي صغير. بيتعلم على أول 70% من الصفقات، وبينختبر على آخر 30% اللي ما شافها */
 function fitLR(X,y){const k=X[0].length;let w=new Array(k).fill(0);const lr=.3,l2=.05;
@@ -527,7 +529,7 @@ async function tick(){
     const live=c5[c5.length-1],closed=c5.slice(0,-1);DAYS=Math.round(closed.length*5/1440);document.querySelectorAll('.days').forEach(x=>x.textContent=DAYS),hh=c1.filter(x=>x.ct<=Date.now());
     dbg('وصل السعر من '+SRC.n+' ('+closed.length+' شمعة)');let U=null;if(SRC.gh&&GHC.hist&&GHC.hist.u5){const m={};for(const x of [...GHC.hist.u5,...(GHC.live.u5||[])])m[x[0]]=x;U={sym:'',inv:!!GHC.hist.uinv,rows:Object.values(m).sort((a,b)=>a[0]-b[0])}}
     else if(SRC.mt5&&!SRC.relay){try{U=await (await fetchT(SRC.b+'api/usd?tf=5m&n=12000',{},15000)).json()}catch(e){U=null}}
-    const PR=prep(closed,hh,U),G=Gs(),r=sim(PR,G),r0=sim(PR,{}),rX=S.gX?sim(PR,Object.assign({},G,{part:0})):sim(PR,Object.assign({},G,{part:1})),rH=sim(PR,Object.assign({},G,{strict:!S.gH}));QM=trainQ(r.trades);dbg('خلص الحساب');
+    const PR=prep(closed,hh,U),G=Gs(),r=sim(PR,G),r0=sim(PR,{}),rX=S.gX?sim(PR,Object.assign({},G,{part:0})):sim(PR,Object.assign({},G,{part:1})),rH=sim(PR,Object.assign({},G,{win:!S.gW}));QM=trainQ(r.trades);dbg('خلص الحساب');
     const hist=LS.get('gold_h',{});for(const t of r.trades)hist[t.t]={dir:t.dir,e:t.e,sl0:t.sl0,tp:t.tp,x:t.x,xt:t.xt,out:t.out,R:t.R,t:t.t,agree:t.agree};LS.set('gold_h',hist);
     const seen=LS.get('gold_seen',null),fresh=seen===null,sn=seen||{},now=Date.now();
     state={PR,r,r0,rX,rH,live,hist,bt:r.trades,closes:closed.slice(-60).map(x=>x.c),c15:closed.filter((x,i)=>(closed.length-1-i)%3===0).map(x=>x.c),closed,hh};
@@ -602,7 +604,7 @@ function render(){
     return`<div class="m"><div class="av">${a.n[0]}</div><div><b>${a.n}</b> · ${a.r}<div class="small">${why(a.id,0,v)}</div><div class="small" style="color:var(--ink)">${empLine(a.id)}</div><div class="small">بيستعمل هلأ: <b>${a.vl[s.act]}</b> · ${s.n} صفقة لحاله · نجاح ${s.n?Math.round(s.w/s.n*100):0}% · <span class="num ${s.sr>=0?'buy':'sell'}">${s.sr.toFixed(1)}R</span> · وزنه ${r.wt(s).toFixed(2)}</div></div>
     <div class="vote ${v>0?'buy':v<0?'sell':'mute'}">${v>0?'شراء':v<0?'بيع':'محايد'}</div></div>`}).join('');
   $('guards').innerHTML=GD.map(g=>{const s=gState(g.id);return`<div class="m"><div class="av">${g.n[0]}</div><div><b>${g.n}</b> · ${g.r}<div class="small">${esc(gWhy(g.id))}</div></div><div class="vote ${s.ok?'buy':'sell'}">${esc(s.t)}</div></div>`}).join('');
-  const s0=stats(r0.trades),s1=stats(r.trades),sX=stats(state.rX.trades),sH=stats(state.rH.trades),hl=S.gH?'بدون هدى الصارمة':'مع هدى الصارمة',xl=S.gX?'بدون تسكير النص':'مع تسكير نص على 1R',td=(v,c)=>`<td class="num ${c?(v>=0?'buy':'sell'):''}">${v}</td>`;
+  const s0=stats(r0.trades),s1=stats(r.trades),sX=stats(state.rX.trades),sH=stats(state.rH.trades),hl=S.gW?'كل الموظفين بيصوتوا':'بس الرابحين بيصوتوا',xl=S.gX?'بدون تسكير النص':'مع تسكير نص على 1R',td=(v,c)=>`<td class="num ${c?(v>=0?'buy':'sell'):''}">${v}</td>`;
   $('cmp').innerHTML=`<table class="cmp"><tr><th></th><th>بدون حراس</th><th>إعداداتك</th><th>${xl}</th><th>${hl}</th></tr>
    <tr><td>عدد الصفقات</td>${td(s0.n)}${td(s1.n)}${td(sX.n)}${td(sH.n)}</tr><tr><td>نسبة النجاح</td>${td(s0.wr.toFixed(0)+'%')}${td(s1.wr.toFixed(0)+'%')}${td(sX.wr.toFixed(0)+'%')}${td(sH.wr.toFixed(0)+'%')}</tr>
    <tr><td>مجموع R</td><td class="num ${s0.sr>=0?'buy':'sell'}">${s0.sr.toFixed(1)}R</td><td class="num ${s1.sr>=0?'buy':'sell'}">${s1.sr.toFixed(1)}R</td><td class="num ${sX.sr>=0?'buy':'sell'}">${sX.sr.toFixed(1)}R</td><td class="num ${sH.sr>=0?'buy':'sell'}">${sH.sr.toFixed(1)}R</td></tr></table>
@@ -825,9 +827,9 @@ if(!ENGINE)setTimeout(async()=>{const u=await checkUpd();
   $('updChip').onclick=()=>{document.querySelector('.nav button[data-p=pSet]').click();$('upd2').scrollIntoView({block:'center'})}}},4000);
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x===b));
   ['office','pTeam','pSig','pSet'].forEach(p=>$(p).classList.toggle('show',p===b.dataset.p))});
-const F=['slm','ghtok','risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
+const F=['slm','ghtok','risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','gW','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
 $('save').onclick=()=>{S.slm=+$('slm').value||1.2;S.ghtok=$('ghtok').value.trim();S.risk=+$('risk').value||1;S.bal=+$('bal').value||1000;TUNE=null;S.bridge=$('bridge').value.trim();SRC=null;S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();S.gk=$('gk').value.trim();S.th=+$('th').value||3;S.rr=+$('rr').value||1.5;S.exp=+$('exp').value||60;S.cost=+$('cost').value||0;
-  ['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','veto'].forEach(k=>S[k]=$(k).checked);$('msg').textContent='انحفظ. عم بعيد الحساب…';saveS();tick()};
+  ['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','gW','veto'].forEach(k=>S[k]=$(k).checked);$('msg').textContent='انحفظ. عم بعيد الحساب…';saveS();tick()};
 $('test').onclick=async()=>{S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();$('msg').textContent='عم ببعث…';const ok=await tg('✅ مكتب الذهب متصل. رح توصلك الصفقات السريعة هون.',true);$('msg').textContent=ok?'انبعتت، شيّك تلجرام.':'ما زبط. تأكد من التوكن ورقم الشات، وإنك بعتت للبوت رسالة أول.'};
 $('alerts').onclick=async()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();await audio.resume()}catch(e){}beep();$('msg').textContent='تفعّل الصوت. خلّي الصفحة مفتوحة.'};
 $('tApply').onclick=()=>{if(!TUNE||!TUNE.best)return;Object.assign(S,TUNE.best);saveS();['th','rr','exp','slm'].forEach(k=>$(k).value=S[k]);TUNE=null;$('tuneTxt').textContent='انطبق. عم بعيد الحساب…';tick()};

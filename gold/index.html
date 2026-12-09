@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120722;
+window.GOLD_VER=2026120723;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -519,7 +519,7 @@ async function tick(){
     const hist=LS.get('gold_h',{});for(const t of r.trades)hist[t.t]={dir:t.dir,e:t.e,sl0:t.sl0,tp:t.tp,x:t.x,xt:t.xt,out:t.out,R:t.R,t:t.t,agree:t.agree};LS.set('gold_h',hist);
     const seen=LS.get('gold_seen',null),fresh=seen===null,sn=seen||{},now=Date.now();
     state={PR,r,r0,rX,rH,live,hist,bt:r.trades,closes:closed.slice(-60).map(x=>x.c),c15:closed.filter((x,i)=>(closed.length-1-i)%3===0).map(x=>x.c),closed,hh};
-    if(!TUNE||Date.now()-TUNE.at>30*60000)setTimeout(()=>{try{TUNE=tune(PR);LS.set('gold_tune',TUNE);render()}catch(e){console.error(e)}},50);
+    if(!TUNE||!TUNE.cur||TUNE.cur.slm==null||Date.now()-TUNE.at>30*60000)setTimeout(()=>{try{TUNE=tune(PR);LS.set('gold_tune',TUNE);render()}catch(e){console.error(e)}},50);
     if(r.open&&!sn['o'+r.open.t]){sn['o'+r.open.t]=1;LS.set('gold_seen',sn);
       if(!fresh&&now-r.open.t<20*60000&&ACTOR()){const o=r.open,q=qScore(o.f),rec={t:o.t,dir:o.dir,e:o.e,sl0:o.sl0,tp:o.tp,risk:o.risk,agree:o.agree,exp:S.exp,be:!!S.gB,tx:!!S.gT,part:!!S.gX,rr:S.rr,cost:S.cost,q};
         if(S.gQ&&QM&&QM.useful&&q!=null&&q<QM.th*100){rec.skip='وسيم: علامة واطية';tg(`⭐ وسيم ما بعتلك صفقة ${dirTxt(o.dir)} @ ${f2(o.e)}: علامتها ${q}/100 وهو بيطلب ${Math.round(QM.th*100)} على الأقل.`)}

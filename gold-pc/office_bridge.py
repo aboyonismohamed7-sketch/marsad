@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120712
+BRIDGE_VER = 2026120913
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -111,6 +111,32 @@ def usd_symbol():
     return USD
 
 
+OFFFILE = os.path.join(HERE, "server_offset.json")
+SOFF = [None, 0]
+
+
+def soff():
+    """ميتاتريدر بيعطي الوقت بساعة السيرفر (عادة UTC+2 أو +3). منحسب الفرق ومنرجعه لوقت حقيقي."""
+    if SOFF[0] is None:
+        SOFF[0] = int(read_json(OFFFILE, {}).get("off", 0))
+    if time.time() - SOFF[1] < 300:
+        return SOFF[0]
+    SOFF[1] = time.time()
+    try:
+        tk = mt5.symbol_info_tick(SYMBOL)
+        if tk is not None and tk.time:
+            d = int(tk.time) - time.time()
+            c = int(round(d / 1800.0)) * 1800
+            if abs(d - c) < 90 and abs(c) <= 14 * 3600:
+                if c != SOFF[0]:
+                    log("فرق ساعة السيرفر عن الوقت الحقيقي:", c // 60, "دقيقة")
+                    write_json(OFFFILE, {"off": c})
+                SOFF[0] = c
+    except Exception:
+        pass
+    return SOFF[0]
+
+
 def usd_rows(tf, n):
     name, inv = usd_symbol()
     if not name:
@@ -119,7 +145,8 @@ def usd_rows(tf, n):
     rates = mt5.copy_rates_from_pos(name, code, 0, max(50, min(n, 20000)))
     if rates is None:
         return None
-    return {"sym": name, "inv": inv, "rows": [[int(r["time"]), round(float(r["close"]), 6)] for r in rates]}
+    o = soff()
+    return {"sym": name, "inv": inv, "rows": [[int(r["time"]) - o, round(float(r["close"]), 6)] for r in rates]}
 
 
 def klines(tf, n):
@@ -131,9 +158,9 @@ def klines(tf, n):
         rates = mt5.copy_rates_from_pos(SYMBOL, code, 0, max(50, min(n, 20000)))
         if rates is None:
             return None
-    out = []
+    out, o = [], soff()
     for r in rates:
-        t = int(r["time"]) * 1000
+        t = (int(r["time"]) - o) * 1000
         out.append([t, float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"]), float(r["tick_volume"]), t + sec * 1000 - 1])
     return out
 
@@ -142,7 +169,7 @@ def info():
     tk = mt5.symbol_info_tick(SYMBOL)
     if tk is None:
         return {"symbol": SYMBOL}
-    return {"symbol": SYMBOL, "bid": tk.bid, "ask": tk.ask, "spread": round(tk.ask - tk.bid, 3), "time": int(tk.time) * 1000}
+    return {"symbol": SYMBOL, "bid": tk.bid, "ask": tk.ask, "spread": round(tk.ask - tk.bid, 3), "time": (int(tk.time) - soff()) * 1000}
 
 
 def account():
@@ -159,16 +186,16 @@ def mytrades(days=120):
     """صفقات الذهب المسكّرة من سجل ميتاتريدر (قراءة بس)."""
     now = time.time()
     deals = mt5.history_deals_get(now - days * 86400, now + 86400) or []
-    pos = {}
+    pos, o = {}, soff()
     for d in deals:
         if "XAU" not in d.symbol.upper() and "GOLD" not in d.symbol.upper():
             continue
         p = pos.setdefault(d.position_id, {"open": None, "close": None, "t0": None, "t1": None, "side": 0, "vol": 0.0, "net": 0.0, "magic": d.magic})
         p["net"] += d.profit + d.commission + d.swap + getattr(d, "fee", 0.0)
         if d.entry == 0:
-            p["open"], p["t0"], p["side"], p["vol"] = d.price, int(d.time) * 1000, (1 if d.type == 0 else -1), d.volume
+            p["open"], p["t0"], p["side"], p["vol"] = d.price, (int(d.time) - o) * 1000, (1 if d.type == 0 else -1), d.volume
         elif d.entry in (1, 2, 3):
-            p["close"], p["t1"] = d.price, int(d.time) * 1000
+            p["close"], p["t1"] = d.price, (int(d.time) - o) * 1000
     return [p for p in pos.values() if p["t0"] and p["t1"]]
 
 

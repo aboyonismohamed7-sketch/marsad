@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120727;
+window.GOLD_VER=2026120728;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -190,6 +190,7 @@ const AN=[
  {id:'st',n:'باسل',r:'سوبرترند',d:'اتجاه السوبرترند',vl:['10/3','7/2','14/3.5'],shirt:0x8a2a2a,skin:0xa87048,hair:0x101010},
  {id:'usd',n:'نادر',r:'مراقب الدولار',d:'اتجاه الدولار من ميتاتريدر: الدولار طالع يعني بيع ذهب',vl:['9/21','5/13','20/50'],shirt:0x1f3f5f,skin:0xc49a72,hair:0x2a2a2a,beard:1},
  {id:'rsi2',n:'سليم',r:'RSI-2 مع الترند',d:'بيشتري النزلة القوية القصيرة بالترند الطالع، وبيبيع الطلعة بالترند النازل',vl:['RSI2 تحت 10','RSI2 تحت 5','RSI2 تحت 15'],shirt:0x5a2a5a,skin:0xc8946c,hair:0x16120e},
+ {id:'smc',n:'وليد',r:'السيولة المؤسسية',d:'بيستنى البنوك تسحب السيولة تحت قاع أو فوق قمة، بعدين شمعة قوية بتترك فجوة (FVG)، وبيدخل لما السعر يرجع للفجوة',vl:['سحب 20 + فجوة','سحب 40 + فجوة','سحب 40 + فجوة مع الترند'],shirt:0x1f2f4a,skin:0xd2a47c,hair:0x141414},
  {id:'sweep',n:'جاد',r:'صياد سحب السيولة',d:'السعر بيكسر قمة أو قاع وبيرجع بسرعة: بيدخل عكس الكسر',vl:['قمة/قاع 10','قمة/قاع 20','قمة/قاع 40'],shirt:0x2a5a5a,skin:0xb98a62,hair:0x0f0f0f,beard:1},
  {id:'pull',n:'ميرا',r:'الرجوع للمتوسط',d:'بالترند، بتدخل لما السعر يلمس المتوسط ويرتد',vl:['متوسط 20','متوسط 34','متوسط 50'],shirt:0xa04a3a,skin:0xe8c4a4,hij:0x4a3a6a},
  {id:'sq',n:'مها',r:'ضغط وانفجار',d:'هدوء السوق وبعدين الانفجار',vl:['كيلتنر 1.5','كيلتنر 2','كيلتنر 1.25'],shirt:0x3a3a6a,skin:0xdcae8a,hij:0x5a2a2a}];
@@ -324,6 +325,15 @@ function prep(c,h,U){
   /* سليم، جاد، ميرا */
   const htf100=i=>{const k=hix[i];if(k<4)return 0;const e=hE(100);return hC[k]>e[k]?1:hC[k]<e[k]?-1:0};
   const r2=rsi(C,2);X.rsi2=[10,5,15];VT.rsi2=X.rsi2.map(t=>hold(per(i=>{const h=htf100(i);return h>0&&r2[i]<t?1:h<0&&r2[i]>100-t?-1:0}),3));X.r2=r2;
+  const smc=(p,gate)=>{const d=don(H,L,p),a=new Int8Array(n),zs=[];let sw=null,z=null;
+    for(let i=30;i<n;i++){
+      if(L[i]<d.l[i]&&C[i]>d.l[i])sw={dir:1,i,ext:L[i],top:H[i]};else if(H[i]>d.h[i]&&C[i]<d.h[i])sw={dir:-1,i,ext:H[i],top:L[i]};
+      if(sw&&i-sw.i>8)sw=null;
+      if(sw&&i>=2&&i>sw.i){if(sw.dir>0&&C[i]>sw.top&&L[i]>H[i-2])z={dir:1,lo:H[i-2],hi:L[i],sl:sw.ext,i};else if(sw.dir<0&&C[i]<sw.top&&H[i]<L[i-2])z={dir:-1,lo:H[i],hi:L[i-2],sl:sw.ext,i};if(z&&z.i===i)sw=null}
+      if(z&&i>z.i){if(i-z.i>15||(z.dir>0?C[i]<z.sl:C[i]>z.sl))z=null;
+        else if(z.dir>0?L[i]<=z.hi&&C[i]>z.lo:H[i]>=z.lo&&C[i]<z.hi){const h=gate?htf100(i):z.dir;if(h===z.dir)a[i]=z.dir;zs[i]=z;z=null}}}
+    return{a:hold(a,3),zs}};
+  X.smc=[smc(20,0),smc(40,0),smc(40,1)];VT.smc=X.smc.map(o=>o.a);
   X.sweep=[10,20,40].map(p=>don(H,L,p));VT.sweep=X.sweep.map(d=>hold(per(i=>H[i]>d.h[i]&&C[i]<d.h[i]&&C[i]<O[i]?-1:L[i]<d.l[i]&&C[i]>d.l[i]&&C[i]>O[i]?1:0),3));
   X.pull=[20,34,50];VT.pull=X.pull.map(p=>{const e=E(p);return hold(per(i=>{const h=htf100(i);return h>0&&L[i]<=e[i]&&C[i]>e[i]&&C[i]>O[i]?1:h<0&&H[i]>=e[i]&&C[i]<e[i]&&C[i]<O[i]?-1:0}),3)});
   /* نادر: الدولار. الذهب عادةً بيمشي عكسه */
@@ -399,6 +409,7 @@ function why(id,_,v){const PR=state&&state.PR,r=state&&state.r;if(!PR||!r)return
  case'round':{const s=X.round[k];return`أقرب رقم مستدير (${act}): ${Math.round(C/s)*s}. بيدخل لما السعر يرتد عنه. ${tail}`}
  case'st':return`سوبرترند (${act}) ${PR.VT.st[k][i]>0?'تحت السعر، الاتجاه طالع':'فوق السعر، الاتجاه نازل'}. ${tail}`;
  case'rsi2':return`RSI-2 = ${X.r2[i].toFixed(0)}. بيشتري لما ينزل تحت ${X.rsi2[k]} والترند طالع، وبيبيع فوق ${100-X.rsi2[k]} والترند نازل. ${tail}`;
+ case'smc':{const z=X.smc[k].zs.slice(Math.max(0,i-40),i+1).filter(Boolean).pop();return(z?`آخر فرصة: سحب سيولة ${z.dir>0?'تحت قاع':'فوق قمة'}، بعدين فجوة بين ${f2(z.lo)} و ${f2(z.hi)}، والسعر رجعلها. `:'بيدوّر على سحب سيولة بعده شمعة قوية بتترك فجوة. ')+tail}
  case'sweep':return`أعلى ${act.split(' ')[1]} شمعة ${f2(X.sweep[k].h[i])} وأدنى ${f2(X.sweep[k].l[i])}. بيستنى السعر يكسرهم ويرجع. ${tail}`;
  case'pull':{const e=PR.E(X.pull[k])[i];return`متوسط ${X.pull[k]} = ${f2(e)} والسعر ${f2(C)}. بتدخل لما السعر يلمسه ويرتد مع الترند. ${tail}`}
  case'usd':return X.usdOK?`الدولار (${X.usdSym||''}) ${PR.VT.usd[k][i]<0?'طالع، وهاد عادةً بيضغط على الذهب':PR.VT.usd[k][i]>0?'نازل، وهاد عادةً بيساعد الذهب':'ما إله اتجاه واضح'}. ${tail}`:`ما عنده أسعار الدولار هلأ (بتوصله من ميتاتريدر بس). محايد.`;

@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('marsadNative', {
   openDir: (rel) => ipcRenderer.invoke('mhq:openDir', rel),
   notify: (title, body) => ipcRenderer.invoke('mhq:notify', title, body),
   autostart: (on) => ipcRenderer.invoke('mhq:autostart', on),
+  mt5auto: (on) => ipcRenderer.invoke('mhq:mt5auto', on),
+  lastStops: () => ipcRenderer.invoke('mhq:lastStops'),
   info: () => ipcRenderer.invoke('mhq:info'),
   pro: ipcRenderer.sendSync('mhq:isPro'),
   procs: () => ipcRenderer.invoke('mhq:procs'),

@@ -39,7 +39,7 @@ ipcMain.handle('mhq:fetch', async (e, url, opts) => {
 });
 
 // ---- desktop extras: one copy only, keeps working in the tray, never sleeps, notifications, autostart ----
-if (!app.requestSingleInstanceLock()) app.quit();
+const GOT_LOCK = app.requestSingleInstanceLock(); if (!GOT_LOCK) app.quit();
 let WIN = null, TRAY = null, QUIT = false;
 app.setAppUserModelId(PRO ? 'com.marsad.hqpro' : 'com.marsad.hq');
 // Pro first run: keep the same password, keys and settings as the normal app
@@ -111,6 +111,34 @@ ipcMain.handle('mhq:installBridge', () => {
 const exePath = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 ipcMain.handle('mhq:openDir', (e, rel) => shell.openPath(rel ? safe(rel) : baseDir()));
 ipcMain.handle('mhq:notify', (e, title, body) => { try { if (Notification.isSupported()) { const n = new Notification({ title: String(title).slice(0, 80), body: String(body).slice(0, 200), icon: path.join(__dirname, 'build', 'icon.png') }); n.on('click', () => { if (WIN) { WIN.show(); WIN.focus(); } }); n.show(); } } catch (err) {} return true; });
+// ---- why did the office stop? every start/stop/shutdown is written to userData/marsad-crash.log ----
+const UD = () => app.getPath('userData');
+function logEv(why) { try { const f = path.join(UD(), 'marsad-crash.log'); try { if (fs.statSync(f).size > 200000) fs.renameSync(f, f + '.old'); } catch (e) {} fs.appendFileSync(f, new Date().toISOString() + ' ' + why + '\n'); } catch (e) {} }
+process.on('uncaughtException', e => logEv('main-error ' + (e && e.stack || e).toString().slice(0, 400)));
+process.on('unhandledRejection', e => logEv('main-reject ' + String(e && e.message || e).slice(0, 300)));
+const flagF = n => path.join(UD(), n);
+function startupChecks() {
+  try { if (fs.existsSync(flagF('running.flag'))) logEv('previous run ended suddenly (PC shutdown/restart/crash) — last alive ' + fs.readFileSync(flagF('running.flag'), 'utf8')); } catch (e) {}
+  logEv('start ' + app.getVersion() + (process.argv.includes('--hidden') ? ' (autostart)' : ''));
+  setInterval(() => { try { fs.writeFileSync(flagF('running.flag'), new Date().toISOString()); } catch (e) {} }, 60000);
+  try { fs.writeFileSync(flagF('running.flag'), new Date().toISOString()); } catch (e) {}
+  // Pro: run with Windows by default (once; the owner can turn it off in settings)
+  if (PRO && process.platform === 'win32' && !fs.existsSync(flagF('autostart.set'))) { try { app.setLoginItemSettings({ openAtLogin: true, path: exePath(), args: ['--hidden'] }); fs.writeFileSync(flagF('autostart.set'), '1'); logEv('autostart enabled by default'); } catch (e) {} }
+  try { const { powerMonitor } = require('electron'); ['suspend', 'resume', 'shutdown', 'lock-screen'].forEach(k => powerMonitor.on(k, () => logEv('power ' + k))); } catch (e) {}
+}
+// Pro: after a restart, open MetaTrader 5 by itself so Sami and the bridge come back (MT5 reopens its charts and EAs)
+const mt5AutoOn = () => { try { return fs.readFileSync(flagF('mt5auto.txt'), 'utf8').trim() !== '0'; } catch (e) { return true; } };
+function mt5Paths() { const out = []; mt5DataDirs().forEach(d => { try { const t = decodeText(fs.readFileSync(path.join(d, 'origin.txt'))).trim(); const exe = path.join(t, 'terminal64.exe'); if (t && fs.existsSync(exe) && !out.includes(exe)) out.push(exe); } catch (e) {} }); return out; }
+function ensureMt5() {
+  if (!PRO || process.platform !== 'win32' || !mt5AutoOn()) return;
+  execFile('tasklist', ['/FI', 'IMAGENAME eq terminal64.exe', '/FO', 'CSV', '/NH'], { windowsHide: true }, (err, out) => {
+    if (err || /terminal64\.exe/i.test(String(out))) return;
+    const exes = mt5Paths(); if (!exes.length) return;
+    exes.forEach(exe => { try { require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); logEv('opened MT5 ' + exe); } catch (e) { logEv('MT5 open failed ' + e.message); } });
+  });
+}
+ipcMain.handle('mhq:mt5auto', (e, on) => { if (typeof on === 'boolean') { try { fs.writeFileSync(flagF('mt5auto.txt'), on ? '1' : '0'); } catch (er) {} if (on) ensureMt5(); } return mt5AutoOn(); });
+ipcMain.handle('mhq:lastStops', () => { try { return fs.readFileSync(path.join(UD(), 'marsad-crash.log'), 'utf8').split('\n').filter(Boolean).slice(-12); } catch (e) { return []; } });
 ipcMain.handle('mhq:autostart', (e, on) => { if (typeof on === 'boolean') app.setLoginItemSettings({ openAtLogin: on, path: exePath(), args: ['--hidden'] }); return app.getLoginItemSettings({ path: exePath(), args: ['--hidden'] }).openAtLogin; });
 ipcMain.handle('mhq:info', () => ({ version: app.getVersion(), dir: baseDir(), autostart: app.getLoginItemSettings({ path: exePath(), args: ['--hidden'] }).openAtLogin, tray: true }));
 // ---- mini trading panel (always on top) + desktop hotkeys ----
@@ -165,6 +193,7 @@ function createWindow() {
   win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media'));
   win.loadURL('app://hq/index.html');
   WIN = win;
+  win.on('session-end', () => logEv('windows session-end (shutdown/restart/sign-out)'));
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) { win.maximize(); win.show(); } });
   // closing the window keeps the team working in the tray
   win.on('close', ev => { if (!QUIT && TRAY) { ev.preventDefault(); win.hide(); try { if (Notification.isSupported()) new Notification({ title: 'مقر مرصد', body: 'الموظفين ضلّوا شغّالين بالخلفية — افتحه من الأيقونة جنب الساعة', icon: path.join(__dirname, 'build', 'icon.png') }).show(); } catch (err) {} } });
@@ -173,7 +202,7 @@ function createWindow() {
   // self-healing: if the office page crashes or freezes, bring it back by itself (memory is saved on disk/GitHub)
   let lastAlive = Date.now(), hungAt = 0, gotAlive = false;
   ipcMain.removeAllListeners('mhq:alive'); ipcMain.on('mhq:alive', () => { lastAlive = Date.now(); gotAlive = true; });
-  const revive = why => { try { console.log('revive', why); try { fs.appendFileSync(path.join(app.getPath('userData'), 'marsad-crash.log'), new Date().toISOString() + ' ' + why + '\n'); } catch (e2) {} lastAlive = Date.now(); hungAt = 0; if (!win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (e) {} };
+  const revive = why => { try { console.log('revive', why); logEv('revive ' + why); lastAlive = Date.now(); hungAt = 0; if (!win.isDestroyed()) win.webContents.reloadIgnoringCache(); } catch (e) {} };
   app.on('child-process-gone', (e, d) => { if (d && d.type === 'GPU') setTimeout(() => revive('gpu ' + d.reason), 3000); });
   win.webContents.on('render-process-gone', (e, d) => setTimeout(() => revive('gone ' + (d && d.reason)), 3000));
   win.webContents.on('unresponsive', () => { hungAt = Date.now(); });
@@ -208,11 +237,12 @@ async function checkUpdate() {
 ipcMain.handle('mhq:checkUpdate', () => checkUpdate());
 app.whenReady().then(() => {
   protocol.handle('app', req => { const p = new URL(req.url).pathname.replace(/^\/+/, '') || 'index.html'; if (p === 'index.html' && liveBuild() > BUNDLED) return net.fetch(pathToFileURL(path.join(baseDir(), 'live', 'index.html')).toString()); return net.fetch(pathToFileURL(path.join(__dirname, 'app', p.replace(/\.\./g, ''))).toString()); });
-  createWindow(); makeTray();
+  if (!GOT_LOCK) return;
+  startupChecks(); createWindow(); makeTray(); setTimeout(ensureMt5, 8000); setInterval(ensureMt5, 10 * 60000);
   try { globalShortcut.register('CommandOrControl+Shift+M', () => toggleHud()); globalShortcut.register('CommandOrControl+Shift+X', () => panicStop()); globalShortcut.register('CommandOrControl+Shift+O', () => { if (WIN) { WIN.show(); if (WIN.isMinimized()) WIN.restore(); WIN.focus(); } }); } catch (e) {}
   powerSaveBlocker.start('prevent-app-suspension');
   setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 30 * 60000);
 });
-app.on('before-quit', () => { QUIT = true; });
+app.on('before-quit', () => { QUIT = true; logEv('quit (closed from the tray menu or by Windows)'); try { fs.unlinkSync(flagF('running.flag')); } catch (e) {} });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) {} });
 app.on('window-all-closed', () => { if (QUIT || !TRAY) app.quit(); });

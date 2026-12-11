@@ -11,9 +11,11 @@
 //|   - Touches ONLY its own trades (its own magic number), never    |
 //|     your other bots' trades.                                     |
 //|  Attach it to any ONE chart. Algo Trading must be enabled.       |
+//|  1.60: it also does the bridge's job (prices/account for the     |
+//|  office) when MarsadBridge is not running, so ONE EA is enough. |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.51"
+#property version     "1.60"
 #property description "Marsad execution employee: trades the office's strong signals on this account (demo by default)."
 
 #include <Trade\Trade.mqh>
@@ -27,6 +29,12 @@ input int    InpMaxAgeSec   = 120;    // Ignore signals older than this (seconds
 input long   InpMagic       = 770077; // Magic number of Marsad trades
 input bool   InpManageStops = true;   // Move stop to entry at 50% and lock profit at 80%
 input bool   InpSmartExit   = true;   // Close a winning trade early when the candles turn against it
+input bool   InpSpreadGuard = true;   // Skip a signal when the spread is unusually wide (rollover / news)
+input double InpSpreadX     = 1.8;    // "Wide" = this many times the normal spread of the last minutes
+input double InpSpreadMaxSL = 0.30;   // ...or the spread eats more than this part of the stop distance
+input double InpPullback    = 0.15;   // Wait for a small pullback: limit entry this part of the stop distance better (0 = enter at market)
+input int    InpPullMin     = 8;      // Cancel the waiting entry after N minutes (shorter for short trades)
+input bool   InpBuiltinBridge = true; // Also export prices/account for the office when MarsadBridge isn't attached
 
 CTrade  trade;
 string  g_done[];
@@ -35,6 +43,9 @@ string  g_msg = "starting";
 string  g_flatId = "";
 string  g_gold = "", g_eur = "";
 double  g_dayStart = 0;
+double  g_spG[], g_spE[];   // recent spreads (gold / EUR) to know what is "normal"
+bool    g_bridgeW = false;
+ulong   g_seenPos[50];       // our positions already reported as opened  // true while this EA is writing the bridge file
 int     g_day = -1;
 
 void Log(const string s)
@@ -227,6 +238,90 @@ double LotsFor(const string sym, const double slDist, const double riskPct)
    return(NormalizeDouble(lots, 2));
   }
 
+
+//--- spread memory: one sample a second per symbol, about 10 minutes kept
+void SpreadSample()
+  {
+   MqlTick t;
+   if(g_gold != "" && SymbolInfoTick(g_gold, t) && t.ask > t.bid)
+      PushSpread(g_spG, t.ask - t.bid);
+   if(g_eur != "" && SymbolInfoTick(g_eur, t) && t.ask > t.bid)
+      PushSpread(g_spE, t.ask - t.bid);
+  }
+void PushSpread(double &a[], const double v)
+  {
+   int n = ArraySize(a);
+   if(n >= 600)
+     {
+      for(int i = 0; i < n - 1; i++)
+         a[i] = a[i + 1];
+      n--;
+      ArrayResize(a, n);
+     }
+   ArrayResize(a, n + 1);
+   a[n] = v;
+  }
+double NormalSpread(const bool gold)
+  {
+   double c[];
+   if(gold)
+      ArrayCopy(c, g_spG);
+   else
+      ArrayCopy(c, g_spE);
+   int n = ArraySize(c);
+   if(n < 30)
+      return(0);
+   ArraySort(c);
+   return(c[n / 2]);   // median: one spike does not change it
+  }
+
+//--- our waiting (limit) entries
+int PendingCount()
+  {
+   int n = 0;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+     {
+      ulong o = OrderGetTicket(i);
+      if(o != 0 && OrderGetInteger(ORDER_MAGIC) == InpMagic)
+         n++;
+     }
+   return(n);
+  }
+bool HasPending(const string cm)
+  {
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+     {
+      ulong o = OrderGetTicket(i);
+      if(o != 0 && OrderGetInteger(ORDER_MAGIC) == InpMagic && OrderGetString(ORDER_COMMENT) == cm)
+         return(true);
+     }
+   return(false);
+  }
+void CancelPendings(const string why, const bool all)
+  {
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+     {
+      ulong o = OrderGetTicket(i);
+      if(o == 0 || OrderGetInteger(ORDER_MAGIC) != InpMagic)
+         continue;
+      string cm = OrderGetString(ORDER_COMMENT);
+      int us = StringFind(cm, "_");
+      long wait = InpPullMin;
+      if(StringSubstr(cm, 0, 1) == "M" && us > 1)
+        {
+         long dur = StringToInteger(StringSubstr(cm, 1, us - 1));
+         if(dur > 0)
+            wait = MathMax(2, MathMin(wait, dur / 3));
+        }
+      datetime setup = (datetime)OrderGetInteger(ORDER_TIME_SETUP);
+      if(all || TimeCurrent() - setup >= wait * 60)
+        {
+         if(trade.OrderDelete(o))
+            Log((us > 0 ? StringSubstr(cm, us + 1) : IntegerToString((long)o)) + "|skip|" + (all ? why : "السعر ما رجع لسعر الدخول الأحسن خلال " + IntegerToString((int)wait) + " د — لغيتها"));
+        }
+     }
+  }
+
 //--- one order line: id;mk;side;slDist;tpDist;durMin;tsSec
 void Execute(const string line)
   {
@@ -248,9 +343,9 @@ void Execute(const string line)
       Log(id + "|skip|ما لقيت رمز " + tag + " بهالحساب");
       return;
      }
-   if(HasComment(cm))
+   if(HasComment(cm) || HasPending(cm))
       return;
-   if(OpenCount() >= InpMaxOpen)
+   if(OpenCount() + PendingCount() >= InpMaxOpen)
      {
       Log(id + "|skip|في " + IntegerToString(InpMaxOpen) + " صفقات مفتوحة — الحد الأقصى");
       return;
@@ -273,6 +368,20 @@ void Execute(const string line)
    double point = SymbolInfoDouble(sym, SYMBOL_POINT);
    double minD = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * point;
    double spread = t.ask - t.bid;
+   if(InpSpreadGuard)
+     {
+      double norm = NormalSpread(p[1] == "gold");
+      if(norm > 0 && spread > norm * InpSpreadX)
+        {
+         Log(id + "|skip|السبريد عالي هلأ (" + DoubleToString(spread / point, 0) + " نقطة، العادي " + DoubleToString(norm / point, 0) + ") — ما بفوت");
+         return;
+        }
+      if(slD > 0 && spread > slD * InpSpreadMaxSL)
+        {
+         Log(id + "|skip|السبريد بياكل " + IntegerToString((int)MathRound(spread / slD * 100)) + "% من الوقف — ما بستاهل");
+         return;
+        }
+     }
    if(slD < minD + spread)
       slD = minD + spread;
    if(tpD < minD + spread)
@@ -297,11 +406,62 @@ void Execute(const string line)
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetTypeFillingBySymbol(sym);
    trade.SetDeviationInPoints(30);
+   // wait for a small pullback: same stop and target distances, but from a better price
+   double pbD = slD * InpPullback;
+   if(InpPullback > 0 && pbD > minD + point * 2)
+     {
+      double lp = NormalizeDouble(buy ? price - pbD : price + pbD, dg);
+      double lsl = NormalizeDouble(buy ? lp - slD : lp + slD, dg), ltp = NormalizeDouble(buy ? lp + tpD : lp - tpD, dg);
+      bool okp = buy ? trade.BuyLimit(lots, lp, sym, lsl, ltp, ORDER_TIME_GTC, 0, cm) : trade.SellLimit(lots, lp, sym, lsl, ltp, ORDER_TIME_GTC, 0, cm);
+      if(okp && (trade.ResultRetcode() == TRADE_RETCODE_DONE || trade.ResultRetcode() == TRADE_RETCODE_PLACED))
+        {
+         Log(id + "|wait|مستني السعر يرجع لـ " + DoubleToString(lp, dg) + " عشان " + (buy ? "شراء " : "بيع ") + sym + " " + DoubleToString(lots, 2) + " لوت (مخاطرة " + DoubleToString(rk, 2) + "%) — وقف " + DoubleToString(lsl, dg) + " هدف " + DoubleToString(ltp, dg));
+         return;
+        }
+      Log(id + "|info|ما قدرت أحط دخول مستني (" + trade.ResultRetcodeDescription() + ") — بفوت بسعر السوق");
+     }
    bool ok = buy ? trade.Buy(lots, sym, price, sl, tp, cm) : trade.Sell(lots, sym, price, sl, tp, cm);
    if(ok && (trade.ResultRetcode() == TRADE_RETCODE_DONE || trade.ResultRetcode() == TRADE_RETCODE_PLACED))
+     {
+      ulong nt = 0;
+      for(int q = PositionsTotal() - 1; q >= 0; q--) { ulong tq = PositionGetTicket(q); if(tq != 0 && PositionGetString(POSITION_COMMENT) == cm) { nt = tq; break; } }
+      for(int k = 0; k < 50 && nt != 0; k++) if(g_seenPos[k] == 0 || !PositionSelectByTicket(g_seenPos[k])) { g_seenPos[k] = nt; break; }
       Log(id + "|open|" + (buy ? "شراء " : "بيع ") + sym + " " + DoubleToString(lots, 2) + " لوت (مخاطرة " + DoubleToString(rk, 2) + "%) @ " + DoubleToString(trade.ResultPrice(), dg) + " وقف " + DoubleToString(sl, dg) + " هدف " + DoubleToString(tp, dg));
+     }
    else
       Log(id + "|fail|ما انفتحت: " + trade.ResultRetcodeDescription());
+  }
+
+//--- a waiting entry that got filled is reported as an open trade
+void ReportFills()
+  {
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong tk = PositionGetTicket(i);
+      if(tk == 0 || PositionGetInteger(POSITION_MAGIC) != InpMagic)
+         continue;
+      bool seen = false;
+      int slotK = -1;
+      for(int k = 0; k < 50; k++)
+        {
+         if(g_seenPos[k] == tk)
+           { seen = true; break; }
+         if(slotK < 0 && (g_seenPos[k] == 0 || !PositionSelectByTicket(g_seenPos[k])))
+            slotK = k;
+        }
+      PositionSelectByTicket(tk);
+      if(seen)
+         continue;
+      if(slotK < 0)
+         slotK = 0;
+      g_seenPos[slotK] = tk;
+      string cm = PositionGetString(POSITION_COMMENT), sym = PositionGetString(POSITION_SYMBOL);
+      int us = StringFind(cm, "_"), dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      if(TimeCurrent() - (datetime)PositionGetInteger(POSITION_TIME) > 120)
+         continue; // existing trades when the EA starts
+      bool buy = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY);
+      Log((us > 0 ? StringSubstr(cm, us + 1) : IntegerToString((long)tk)) + "|open|" + (buy ? "شراء " : "بيع ") + sym + " " + DoubleToString(PositionGetDouble(POSITION_VOLUME), 2) + " لوت @ " + DoubleToString(PositionGetDouble(POSITION_PRICE_OPEN), dg) + " وقف " + DoubleToString(PositionGetDouble(POSITION_SL), dg) + " هدف " + DoubleToString(PositionGetDouble(POSITION_TP), dg));
+     }
   }
 
 //--- manage our own trades: protect profit, close when the signal's time is over
@@ -549,6 +709,7 @@ void CheckFlat()
    long ts = StringToInteger(c);
    if(ts <= 0 || MathAbs((double)((long)TimeGMT() - ts)) > 600)
       return; // stale request
+   CancelPendings("درع الأخبار — لغيت الدخول المستني", true);
    for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
       ulong tk = PositionGetTicket(i);
@@ -561,10 +722,199 @@ void CheckFlat()
      }
   }
 
+//==== built-in bridge (same file and format as MarsadBridge.mq5) ====
+string BNum(const double v, const int digits) { return(DoubleToString(v, digits)); }
+string BBool(const bool b) { return(b ? "true" : "false"); }
+// MarsadBridge (1.32+) says it is alive in a terminal global variable; if it is not, this EA writes the file itself
+bool BridgeElsewhere()
+  {
+   if(!GlobalVariableCheck("MarsadBridgeT"))
+      return(false);
+   return((double)TimeLocal() - GlobalVariableGet("MarsadBridgeT") < 5);
+  }
+void BridgeTick(const bool alive)
+  {
+   if(!InpBuiltinBridge)
+      return;
+   if(alive && BridgeElsewhere())
+     {
+      g_bridgeW = false;
+      return;
+     }
+   if(!alive && !g_bridgeW)
+      return;
+   g_bridgeW = alive;
+   BWriteState(alive);
+  }
+int BSymDigits(const string sym)
+  {
+   int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   if(dg <= 0)
+      dg = 5;
+   return(dg);
+  }
+
+string BPositionsJson()
+  {
+   string j = "[";
+   int total = PositionsTotal();
+   int n = 0;
+   for(int i = 0; i < total; i++)
+     {
+      ulong ticket = PositionGetTicket(i);   // also selects the position
+      if(ticket == 0)
+         continue;
+      string sym = PositionGetString(POSITION_SYMBOL);
+      int dg = BSymDigits(sym);
+      bool isBuy = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY);
+      if(n > 0)
+         j += ",";
+      n++;
+      j += "{\"ticket\":" + IntegerToString((long)ticket);
+      j += ",\"symbol\":\"" + JsonEsc(sym) + "\"";
+      j += ",\"type\":\"" + (isBuy ? "BUY" : "SELL") + "\"";
+      j += ",\"volume\":" + BNum(PositionGetDouble(POSITION_VOLUME), 2);
+      j += ",\"open\":" + BNum(PositionGetDouble(POSITION_PRICE_OPEN), dg);
+      j += ",\"price\":" + BNum(PositionGetDouble(POSITION_PRICE_CURRENT), dg);
+      j += ",\"sl\":" + BNum(PositionGetDouble(POSITION_SL), dg);
+      j += ",\"tp\":" + BNum(PositionGetDouble(POSITION_TP), dg);
+      j += ",\"profit\":" + BNum(PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP), 2);
+      j += ",\"time\":" + IntegerToString((long)PositionGetInteger(POSITION_TIME));
+      j += ",\"magic\":" + IntegerToString(PositionGetInteger(POSITION_MAGIC));
+      j += ",\"comment\":\"" + JsonEsc(PositionGetString(POSITION_COMMENT)) + "\"}";
+     }
+   j += "]";
+   return(j);
+  }
+
+string BDealsJson()
+  {
+   string j = "[";
+   datetime to   = TimeCurrent() + 3600;
+   datetime from = to - 7 * 86400;
+   int n = 0;
+   if(HistorySelect(from, to))
+     {
+      int total = HistoryDealsTotal();
+      for(int k = total - 1; k >= 0 && n < 40; k--)
+        {
+         ulong d = HistoryDealGetTicket(k);
+         if(d == 0)
+            continue;
+         long dtype = HistoryDealGetInteger(d, DEAL_TYPE);
+         if(dtype != DEAL_TYPE_BUY && dtype != DEAL_TYPE_SELL)
+            continue;
+         long entry = HistoryDealGetInteger(d, DEAL_ENTRY);
+         string ent = "in";
+         if(entry == DEAL_ENTRY_OUT)
+            ent = "out";
+         else
+            if(entry == DEAL_ENTRY_INOUT)
+               ent = "inout";
+            else
+               if(entry == DEAL_ENTRY_OUT_BY)
+                  ent = "outby";
+         string sym = HistoryDealGetString(d, DEAL_SYMBOL);
+         int dg = BSymDigits(sym);
+         double pnl = HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION);
+         if(n > 0)
+            j += ",";
+         n++;
+         j += "{\"ticket\":" + IntegerToString((long)d);
+         j += ",\"time\":" + IntegerToString(HistoryDealGetInteger(d, DEAL_TIME));
+         j += ",\"symbol\":\"" + JsonEsc(sym) + "\"";
+         j += ",\"type\":\"" + (dtype == DEAL_TYPE_BUY ? "BUY" : "SELL") + "\"";
+         j += ",\"entry\":\"" + ent + "\"";
+         j += ",\"volume\":" + BNum(HistoryDealGetDouble(d, DEAL_VOLUME), 2);
+         j += ",\"price\":" + BNum(HistoryDealGetDouble(d, DEAL_PRICE), dg);
+         j += ",\"profit\":" + BNum(pnl, 2);
+         j += ",\"magic\":" + IntegerToString(HistoryDealGetInteger(d, DEAL_MAGIC));
+         j += ",\"comment\":\"" + JsonEsc(HistoryDealGetString(d, DEAL_COMMENT)) + "\"}";
+        }
+     }
+   j += "]";
+   return(j);
+  }
+
+
+//--- live quotes of gold and EUR/USD from this broker (read-only), so the office uses real spot prices
+string BQuotesJson()
+  {
+   string j = "[";
+   int n = SymbolsTotal(true), k = 0;
+   for(int i = 0; i < n && k < 12; i++)
+     {
+      string s = SymbolName(i, true);
+      string u = s; StringToUpper(u);
+      bool gold = StringFind(u, "XAU") >= 0 || StringFind(u, "GOLD") >= 0;
+      bool eur = StringFind(u, "EURUSD") >= 0;
+      bool usd = StringFind(u, "USDX") >= 0 || StringFind(u, "DXY") >= 0 || StringFind(u, "USDIDX") >= 0 || StringFind(u, "DOLLAR") >= 0;
+      bool y10 = StringFind(u, "US10") >= 0 || StringFind(u, "UST10") >= 0 || StringFind(u, "TNOTE") >= 0 || StringFind(u, "10YNOTE") >= 0;
+      if(!gold && !eur && !usd && !y10)
+         continue;
+      MqlTick t;
+      if(!SymbolInfoTick(s, t) || t.bid <= 0)
+         continue;
+      int dg = (int)SymbolInfoInteger(s, SYMBOL_DIGITS);
+      if(k > 0)
+         j += ",";
+      j += "{\"s\":\"" + JsonEsc(s) + "\",\"k\":\"" + (usd ? "usd" : y10 ? "y10" : gold ? "gold" : "eur") + "\",\"b\":" + BNum(t.bid, dg) + ",\"a\":" + BNum(t.ask, dg) + ",\"t\":" + IntegerToString((long)t.time) + "}";
+      k++;
+     }
+   j += "]";
+   return(j);
+  }
+
+void BWriteState(const bool alive)
+  {
+   string j = "{\"v\":1";
+   j += ",\"ts\":" + IntegerToString((long)TimeGMT());
+   j += ",\"srvOff\":" + IntegerToString((long)(TimeTradeServer() - TimeGMT()));
+   j += ",\"alive\":" + BBool(alive);
+   j += ",\"connected\":" + BBool(TerminalInfoInteger(TERMINAL_CONNECTED) != 0);
+   j += ",\"algo\":" + BBool(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) != 0);
+   j += ",\"login\":" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN));
+   j += ",\"server\":\"" + JsonEsc(AccountInfoString(ACCOUNT_SERVER)) + "\"";
+   j += ",\"company\":\"" + JsonEsc(AccountInfoString(ACCOUNT_COMPANY)) + "\"";
+   j += ",\"currency\":\"" + JsonEsc(AccountInfoString(ACCOUNT_CURRENCY)) + "\"";
+   j += ",\"demo\":" + BBool(AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO);
+   j += ",\"balance\":" + BNum(AccountInfoDouble(ACCOUNT_BALANCE), 2);
+   j += ",\"equity\":" + BNum(AccountInfoDouble(ACCOUNT_EQUITY), 2);
+   j += ",\"profit\":" + BNum(AccountInfoDouble(ACCOUNT_PROFIT), 2);
+   j += ",\"margin_level\":" + BNum(AccountInfoDouble(ACCOUNT_MARGIN_LEVEL), 1);
+   j += ",\"positions\":" + BPositionsJson();
+   static string dj = "[]";
+   static ulong djAt = 0;
+   if(GetTickCount64() - djAt > 3000 || djAt == 0) // history is slow to read: refresh it every 3 s, prices every write
+     {
+      dj = BDealsJson();
+      djAt = GetTickCount64();
+     }
+   j += ",\"deals\":" + dj;
+   j += ",\"quotes\":" + BQuotesJson();
+   j += "}";
+
+   int h = FileOpen("marsad_mt5_t.tmp", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON, 0, CP_UTF8);
+   if(h == INVALID_HANDLE)
+      return;
+   FileWriteString(h, j);
+   FileClose(h);
+   FileMove("marsad_mt5_t.tmp", FILE_COMMON, "marsad_mt5.json", FILE_COMMON | FILE_REWRITE);
+  }
+
+
 void Step()
   {
    CheckFlat();
+   SpreadSample();
    bool on = SwitchedOn();
+   if(!on || NearWeekend(19))
+     {
+      if(PendingCount() > 0)
+         CancelPendings(!on ? "انطفى من المكتب — لغيت الدخول المستني" : "آخر الجمعة — لغيت الدخول المستني", true);
+     }
+   else
+      CancelPendings("", false);
    if(!AccountAllowed())
       g_msg = "حساب حقيقي — موقف (مسموح بس ديمو)";
    else
@@ -593,6 +943,7 @@ void Step()
       else
          MarkDone(p[0]);   // while off, signals are skipped (never opened later)
      }
+   ReportFills();
    Manage();
    ReportCloses();
    WriteState(true, on);
@@ -619,8 +970,9 @@ int OnInit()
          MarkDone(p[0]);
      }
    Log("init|start|موظف التنفيذ اشتغل — ذهب: " + (g_gold == "" ? "—" : g_gold) + " · يورو: " + (g_eur == "" ? "—" : g_eur));
-   EventSetTimer(1);
+   EventSetMillisecondTimer(300);
    Step();
+   BridgeTick(true);
    return(INIT_SUCCEEDED);
   }
 
@@ -629,14 +981,29 @@ void OnDeinit(const int reason)
    EventKillTimer();
    g_msg = "انشال من الشارت";
    WriteState(false, false);
+   BridgeTick(false);
   }
 
 void OnTimer()
   {
-   Step();
+   static ulong lastStep = 0;
+   ulong now = GetTickCount64();
+   if(now - lastStep >= 1000)
+     {
+      lastStep = now;
+      Step();
+     }
+   BridgeTick(true);
   }
 
 void OnTick()
   {
+   static ulong last = 0;
+   ulong now = GetTickCount64();
+   if(now - last >= 150)
+     {
+      last = now;
+      BridgeTick(true);
+     }
   }
 //+------------------------------------------------------------------+

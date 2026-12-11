@@ -1,4 +1,4 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //|                                                MarsadBridge.mq5  |
 //|  Read-only bridge for "Marsad HQ Pro" (MT5 bot room).            |
 //|  Every few seconds it writes the account state, the open         |
@@ -8,7 +8,7 @@
 //|  interfere with your own bot. Attach it to any one chart.        |
 //+------------------------------------------------------------------+
 #property copyright   "Marsad"
-#property version     "1.31"
+#property version     "1.32"
 #property description "Marsad HQ Pro bridge: read-only status export (does not trade)."
 
 input int InpSeconds   = 2;    // (old setting, kept for compatibility)
@@ -191,6 +191,10 @@ void WriteState(const bool alive)
    FileWriteString(h, j);
    FileClose(h);
    FileMove("marsad_mt5.tmp", FILE_COMMON, "marsad_mt5.json", FILE_COMMON | FILE_REWRITE);
+   if(alive)
+      GlobalVariableSet("MarsadBridgeT", (double)TimeLocal()); // MarsadTrader 1.60+ then leaves this file to the bridge
+   else
+      GlobalVariableDel("MarsadBridgeT");
   }
 
 int OnInit()

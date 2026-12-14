@@ -85,9 +85,12 @@ ipcMain.handle('mhq:order', (e, o) => {
   } catch (err) { return false; }
 });
 // the office code lives only in this process's memory while the app runs (never written anywhere): reloads reopen the office by themselves
+// after a Windows restart (autostart) the office must also open by itself: the code is kept encrypted by Windows itself
+// (Electron safeStorage = Windows DPAPI, readable only by this Windows user on this computer), never in plain text
 let HELD = '';
-ipcMain.handle('mhq:hold', (e, p) => { if (typeof p === 'string' && p.length >= 4 && p.length < 200) HELD = p; return true; });
-ipcMain.handle('mhq:held', () => HELD || '');
+const heldF = () => path.join(app.getPath('userData'), 'hold.bin');
+ipcMain.handle('mhq:hold', (e, p) => { if (typeof p === 'string' && p.length >= 4 && p.length < 200) { HELD = p; try { const { safeStorage } = require('electron'); if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(heldF(), safeStorage.encryptString(p)); } catch (er) {} } return true; });
+ipcMain.handle('mhq:held', () => { if (HELD) return HELD; try { const { safeStorage } = require('electron'); if (safeStorage.isEncryptionAvailable() && fs.existsSync(heldF())) HELD = safeStorage.decryptString(fs.readFileSync(heldF())); } catch (er) {} return HELD || ''; });
 ipcMain.handle('mhq:traderFlat', () => { try { fs.mkdirSync(path.dirname(CF('x')), { recursive: true }); fs.writeFileSync(CF('marsad_trader_flat.txt'), String(Math.floor(Date.now() / 1000))); return true; } catch (err) { return false; } });
 ipcMain.handle('mhq:traderCtl', (e, on) => { try { fs.mkdirSync(path.dirname(CF('x')), { recursive: true }); fs.writeFileSync(CF('marsad_trader_ctl.txt'), on ? 'on' : 'off'); return true; } catch (err) { return false; } });
 ipcMain.handle('mhq:trader', () => { try { return { text: decodeText(fs.readFileSync(CF('marsad_trader.json'))), mtime: fs.statSync(CF('marsad_trader.json')).mtimeMs }; } catch (err) { return { text: null, mtime: 0 }; } });

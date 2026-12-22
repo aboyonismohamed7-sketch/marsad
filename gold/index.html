@@ -464,6 +464,11 @@ function hours(ts){const b={};for(const t of ts){const h=new Date(t.t).getHours(
   return Object.entries(b).map(([k,v])=>({k:+k,...v})).filter(x=>x.n>=3).sort((a,b)=>a.r-b.r)}
 let view='live',state=null,audio=null,sel=null;
 window.__st=()=>state;window.__draw=()=>{$("now").innerHTML=nowBox();drawChart()};
+window.__tf=async(tf,n,list)=>{const b=SRC&&SRC.b||'';const g=async u=>(await (await fetchT(b+u,{},60000)).json());
+  const c=bin(await g(`api/klines?tf=${tf}&n=${n}`)),hh=bin(await g('api/klines?tf=1h&n=20000')).filter(x=>x.ct<=Date.now());let U=null;try{U=await g(`api/usd?tf=${tf}&n=${n}`)}catch(e){}
+  const closed=c.slice(0,-1),PR=prep(closed,hh,U),out={tf,bars:PR.n,from:new Date(closed[0].t).toISOString().slice(0,10)};
+  for(const k in list){const G=Object.assign({},Gs(),list[k]),f=(a,z)=>{const T=sim(PR,G,null,Math.floor(PR.n*a),Math.floor(PR.n*z)).trades;return[T.length,Math.round(100*T.filter(x=>x.R>0.01).length/Math.max(1,T.length)),+T.reduce((s,x)=>s+x.R,0).toFixed(1)]};out[k]={full:f(0,1),h1:f(0,0.5),h2:f(0.5,1)}}
+  const st=sim(PR,Object.assign({},Gs(),list[Object.keys(list)[0]])).st;out.top=AN.map(a=>[a.n,st[a.id].n,+st[a.id].sr.toFixed(1)]).sort((x,y)=>y[2]-x[2]).slice(0,6);return out};
 window.__lab=(gs,from,to)=>{if(!state)return null;const G=Object.assign({},Gs(),gs||{}),n=state.PR.n,f=from==null?0:Math.floor(n*from),t=to==null?n:Math.floor(n*to),r=sim(state.PR,G,null,f,t),T=r.trades;return [T.length,Math.round(100*T.filter(x=>x.R>0.01).length/Math.max(1,T.length)),+T.reduce((a,x)=>a+x.R,0).toFixed(1)]};
 const AI=LS.get('gold_ai',{});
 const ENGINE=new URLSearchParams(location.search).has('engine');let BRIDGED=false;

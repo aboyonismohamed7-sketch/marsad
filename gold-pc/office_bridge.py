@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8765
-BRIDGE_VER = 2026120913
+BRIDGE_VER = 2026122201
 RELAY = "https://ntfy.sh/gold-7jgaaf4yb4w71gvkslqeqa"  # بينشر سعر ميتاتريدر للتلفون وين ما كان
 RAW = "https://raw.githubusercontent.com/aboyonismohamed7-sketch/marsad/gold-office/"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -84,7 +84,7 @@ def connect():
     return True
 
 
-TF = {"5m": (mt5.TIMEFRAME_M5, 300), "1h": (mt5.TIMEFRAME_H1, 3600)}
+TF = {"5m": (mt5.TIMEFRAME_M5, 300), "15m": (mt5.TIMEFRAME_M15, 900), "30m": (mt5.TIMEFRAME_M30, 1800), "1h": (mt5.TIMEFRAME_H1, 3600), "4h": (mt5.TIMEFRAME_H4, 14400)}
 
 
 USD = None

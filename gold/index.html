@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* نسخة التطبيق. زر «تحديث» بينزّل نسخة أحدث من GitHub وبيشغّلها بدون ما تنزّل التطبيق من جديد */
-window.GOLD_VER=2026120728;
+window.GOLD_VER=2026122201;
 (function(){try{if(window.__goldLoaded)return;var c=localStorage.getItem('gold_code'),m=c&&c.match(/window\.GOLD_VER=(\d+)/);
   if(!m||+m[1]<=window.GOLD_VER)return;var v=m[1],ok=localStorage.getItem('gold_ok'),tries=+(localStorage.getItem('gold_try_'+v)||0);
   /* إذا النسخة المحدّثة ما اشتغلت مرتين، بنرجع للنسخة الأصلية لحالنا */
@@ -121,6 +121,8 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
     <label class="ck"><input type="checkbox" id="gN"> رامي: بلاش تداول نص ساعة قبل وبعد أخبار الدولار القوية</label>
     <label class="ck"><input type="checkbox" id="gD"> وقف يومي: إذا المكتب خسر 2R أو 3 صفقات ورا بعض، بيوقف لبكرة</label>
     <label class="ck"><input type="checkbox" id="gQ"> وسيم: لا تبعتلي صفقة علامتها واطية (بس إذا أثبت إنه بيفيد)</label>
+    <label class="ck"><input type="checkbox" id="gA"> الموظفين بيهتموا بآخر صفقاتهم أكثر من القديمة (بيتأقلموا أسرع)</label>
+    <label class="ck"><input type="checkbox" id="gR"> كل موظف بيحكي بس بنوع السوق اللي بيربح فيه (ترند أو تذبذب)</label>
     <label class="ck"><input type="checkbox" id="gL"> فادي: ما في صفقة إلا إذا واحد من أحسن 3 موظفين رابحين موافق</label>
     <label class="ck"><input type="checkbox" id="gE"> فادي: إذا آخر 6 صفقات خسرانين 2R، المكتب بيوقف يبعت وبيكمل تجريبي لحد ما يرجع يربح</label>
     <label class="ck"><input type="checkbox" id="gW"> بس الموظفين الرابحين بيصوتوا (اللي خسرانين على 30 صفقة وأكثر بيسكتوا)</label>
@@ -172,7 +174,7 @@ input[type=text],input[type=number],input[type=password]{width:100%;font:16px Ta
 {
 const $=id=>document.getElementById(id);
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const S=Object.assign({risk:1,bal:1000,bridge:'',tok:'',chat:'',gk:'',veto:false,th:3,rr:1.5,exp:60,cost:0.4,gS:true,gV:true,gB:true,gT:true,gN:true,gD:true,gP:true,gQ:true,gX:false,gH:false,gW:false,gL:false,gE:false,slm:1.2,start:Date.now()},LS.get('gold_s',{}));
+const S=Object.assign({risk:1,bal:1000,bridge:'',tok:'',chat:'',gk:'',veto:false,th:3,rr:1.5,exp:60,cost:0.4,gS:true,gV:true,gB:true,gT:true,gN:true,gD:true,gP:true,gQ:true,gX:false,gH:false,gW:false,gR:false,gA:false,gL:false,gE:false,slm:1.2,start:Date.now()},LS.get('gold_s',{}));
 if(!LS.get('gold_s',null))LS.set('gold_s',S);
 const AN=[
  {id:'trend',n:'سامي',r:'متابع الاتجاه',d:'تقاطع متوسطين',vl:['9/21','5/13','20/50'],shirt:0x2f6db5,skin:0xc99a74,hair:0x1d1a17},
@@ -340,7 +342,8 @@ function prep(c,h,U){
   const D=new Array(n).fill(null);if(U&&U.rows&&U.rows.length>50){let j=0;const ur=U.rows;for(let i=0;i<n;i++){while(j+1<ur.length&&ur[j+1][0]*1000<=T[i])j++;if(ur[j][0]*1000<=T[i])D[i]=U.inv?-Math.log(ur[j][1]):Math.log(ur[j][1])}}
   const okD=D.filter(x=>x!=null).length>100;let fill=null;const Df=D.map(x=>x==null?fill:(fill=x));const first=Df.find(x=>x!=null);const Dz=Df.map(x=>x==null?first:x);
   X.usd=[[9,21],[5,13],[20,50]];X.usdOK=okD;X.usdSym=U&&U.sym;X.usdD=Dz;VT.usd=X.usd.map(([f,s2])=>{if(!okD)return new Int8Array(n);const a=ema(Dz,f),b=ema(Dz,s2);return per(i=>-Math.sign(a[i]-b[i]))});
-  return{c,n,C,H,L,O,at,med,hix,hC,hE,E,VT,X,vw,hrU,sess,lonM,nyM}}
+  const RG=new Int8Array(n);for(let i=21;i<n;i++){let d=0;for(let k=i-19;k<=i;k++)d+=Math.abs(C[k]-C[k-1]);RG[i]=d>0&&Math.abs(C[i]-C[i-20])/d>0.3?1:0}
+  return{RG,c,n,C,H,L,O,at,med,hix,hC,hE,E,VT,X,vw,hrU,sess,lonM,nyM}}
 
 const featOf=(score,agree,NA,ratio,htf,usd,dir,nym)=>[1,Math.abs(score)/6,agree/NA,Math.min(ratio,3)/3,htf===dir?1:htf?0:.5,usd===dir?1:usd?0:.5,nym>=570&&nym<720?1:0,dir>0?1:0];
 /* ثقة الصفقة (0–100): قديش الفريق متفق وقوي، مع رأي هدى ونادر ووسيم وزياد. مش احتمال ربح. */
@@ -373,10 +376,10 @@ function sim(PR,G,P,from,to){P=P||{th:S.th,rr:S.rr,exp:S.exp,slm:S.slm||1.2};con
     if(off&&res(off,i,G.be)){rec.push(off.R);if(!off.sh){if(off.out==='be')beSaved++;if(off.out==='tx')txN++;dR+=off.R;ls=off.R<0?ls+1:0;trades.push(off)}off=null;cool=2}
     const v={};let score=0,sw=0,nact=0;
     for(const a of AN){const A=st[a.id];let best=0,bs=-Infinity;
-      A.vars.forEach((s,k)=>{if(s.open&&res(s.open,i,false)){s.n++;s.sr+=s.open.R;if(s.open.R>0)s.w++;(s.ds=s.ds||[]).push(Math.max(5,Math.round((s.open.xt-s.open.t)/60000)));if(s.ds.length>60)s.ds.shift();s.open=null}
-        const q=s.sr/(s.n+5);if(q>bs+1e-9){bs=q;best=k}
-        const vv=VT[a.id][k][i];if(vv&&vv!==s.prev&&!s.open)s.open=mk(a.id,vv,i);s.prev=vv});
-      A.act=best;v[a.id]=VT[a.id][best][i];const w=(G.win&&A.vars[best].n>=30&&A.vars[best].sr<0)?0:wt(A.vars[best]);A.w=w;score+=w*v[a.id];sw+=w;if(w>0)nact++}
+      A.vars.forEach((s,k)=>{if(s.open&&res(s.open,i,false)){s.n++;s.sr+=s.open.R;s.dn=(s.dn||0)*0.96+1;s.dr=(s.dr||0)*0.96+s.open.R;if(s.open.R>0)s.w++;{const g=(s.rg=s.rg||[{n:0,sr:0,w:0},{n:0,sr:0,w:0}])[s.open.rg||0];g.n++;g.sr+=s.open.R;if(s.open.R>0)g.w++}(s.ds=s.ds||[]).push(Math.max(5,Math.round((s.open.xt-s.open.t)/60000)));if(s.ds.length>60)s.ds.shift();s.open=null}
+        const q=G.dec?(s.dr||0)/((s.dn||0)+5):s.sr/(s.n+5);if(q>bs+1e-9){bs=q;best=k}
+        const vv=VT[a.id][k][i];if(vv&&vv!==s.prev&&!s.open)s.open=mk(a.id,vv,i,{rg:PR.RG[i]});s.prev=vv});
+      A.act=best;v[a.id]=VT[a.id][best][i];const sb=A.vars[best],gr=G.reg&&sb.rg&&sb.rg[PR.RG[i]],w=(G.win&&sb.n>=30&&sb.sr<0)?0:gr&&gr.n>=15?(gr.sr<0?0:wt(gr)):G.dec?wt({n:sb.dn||0,sr:sb.dr||0}):wt(sb);A.w=w;score+=w*v[a.id];sw+=w;if(w>0)nact++}
     score=sw>0?score*6/sw:0;need=Math.max(3,Math.ceil(nact/4));
     const htf=v.htf,dir=Math.sign(score),agree=AN.filter(a=>st[a.id].w>0&&v[a.id]===dir).length;
     const sessOK=PR.sess[i],ratio=med[i]?at[i]/med[i]:1,volOK=ratio>=0.7&&ratio<=2.5;
@@ -415,7 +418,7 @@ function why(id,_,v){const PR=state&&state.PR,r=state&&state.r;if(!PR||!r)return
  case'usd':return X.usdOK?`الدولار (${X.usdSym||''}) ${PR.VT.usd[k][i]<0?'طالع، وهاد عادةً بيضغط على الذهب':PR.VT.usd[k][i]>0?'نازل، وهاد عادةً بيساعد الذهب':'ما إله اتجاه واضح'}. ${tail}`:`ما عنده أسعار الدولار هلأ (بتوصله من ميتاتريدر بس). محايد.`;
  case'sq':return`بيستنى السوق يهدى (بولنجر جوا كيلتنر ${act})، وبيدخل مع الانفجار. ${tail}`}return tail}
 
-const Gs=()=>({lead:S.gL,eq:S.gE,win:S.gW,strict:S.gH,part:S.gX,sess:S.gS,vol:S.gV,be:S.gB,tx:S.gT,day:S.gD,nt:S.gN?NEWS.filter(x=>x.impact==='High').map(x=>+new Date(x.date)).filter(x=>x>0):[]});
+const Gs=()=>({dec:S.gA,reg:S.gR,lead:S.gL,eq:S.gE,win:S.gW,strict:S.gH,part:S.gX,sess:S.gS,vol:S.gV,be:S.gB,tx:S.gT,day:S.gD,nt:S.gN?NEWS.filter(x=>x.impact==='High').map(x=>+new Date(x.date)).filter(x=>x>0):[]});
 let QM=null;
 /* وسيم: انحدار لوجستي صغير. بيتعلم على أول 70% من الصفقات، وبينختبر على آخر 30% اللي ما شافها */
 function fitLR(X,y){const k=X[0].length;let w=new Array(k).fill(0);const lr=.3,l2=.05;
@@ -880,9 +883,9 @@ document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{document.quer
   ['office','pTeam','pSig','pSet'].forEach(p=>$(p).classList.toggle('show',p===b.dataset.p));if(b.dataset.p==='pSig'&&state)setTimeout(()=>{try{drawChart()}catch(e){}},30)});
 document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{ZOOM=+b.dataset.z;document.querySelectorAll('[data-z]').forEach(x=>x.classList.toggle('on',x===b));if(state)drawChart()});
 addEventListener('resize',()=>{if(state)try{drawChart()}catch(e){}});
-const F=['slm','ghtok','risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','gW','gL','gE','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
+const F=['slm','ghtok','risk','bal','bridge','tok','chat','gk','th','rr','exp','cost'];const fill=()=>{F.forEach(k=>$(k).value=S[k]==null?'':S[k]);['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','gW','gR','gA','gL','gE','veto'].forEach(k=>$(k).checked=!!S[k])};fill();
 $('save').onclick=()=>{S.slm=+$('slm').value||1.2;S.ghtok=$('ghtok').value.trim();S.risk=+$('risk').value||1;S.bal=+$('bal').value||1000;TUNE=null;S.bridge=$('bridge').value.trim();SRC=null;S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();S.gk=$('gk').value.trim();S.th=+$('th').value||3;S.rr=+$('rr').value||1.5;S.exp=+$('exp').value||60;S.cost=+$('cost').value||0;
-  ['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','gW','gL','gE','veto'].forEach(k=>S[k]=$(k).checked);$('msg').textContent='انحفظ. عم بعيد الحساب…';saveS();tick()};
+  ['gS','gV','gB','gT','gN','gD','gP','gQ','gX','gH','gW','gR','gA','gL','gE','veto'].forEach(k=>S[k]=$(k).checked);$('msg').textContent='انحفظ. عم بعيد الحساب…';saveS();tick()};
 $('test').onclick=async()=>{S.tok=$('tok').value.trim();S.chat=$('chat').value.trim();$('msg').textContent='عم ببعث…';const ok=await tg('✅ مكتب الذهب متصل. رح توصلك الصفقات السريعة هون.',true);$('msg').textContent=ok?'انبعتت، شيّك تلجرام.':'ما زبط. تأكد من التوكن ورقم الشات، وإنك بعتت للبوت رسالة أول.'};
 $('alerts').onclick=async()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();await audio.resume()}catch(e){}beep();$('msg').textContent='تفعّل الصوت. خلّي الصفحة مفتوحة.'};
 $('tApply').onclick=()=>{if(!TUNE||!TUNE.best)return;Object.assign(S,TUNE.best);saveS();['th','rr','exp','slm'].forEach(k=>$(k).value=S[k]);TUNE=null;$('tuneTxt').textContent='انطبق. عم بعيد الحساب…';tick()};
